@@ -38,6 +38,15 @@ namespace LaMulana2Archipelago.Patches
                 return false;
             }
 
+            // Own filler here: skip the Shell Horn chip, report + drop the filler now.
+            var sysForDrop = Traverse.Create(__instance).Field("sys").GetValue<L2Base.L2System>()
+                             ?? Object.FindObjectOfType<L2Base.L2System>();
+            if (GlossaryInstantFiller.TryDropInstead(sysForDrop, loc, pos, "EnemyDrop"))
+            {
+                __result = true;
+                return false;
+            }
+
             // Not collected: replicate the vanilla drop WITHOUT the sheet-20 book-flag guard,
             // so a received-ROM book flag can't lock the player out of the location.
             var go = Object.Instantiate(__instance.nchipPrefab, pos, Quaternion.identity);
