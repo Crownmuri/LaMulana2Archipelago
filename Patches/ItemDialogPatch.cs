@@ -271,7 +271,12 @@ namespace LaMulana2Archipelago.Patches
                 // if the chip sprite hasn't been harvested yet), not the AP icon. Identified by
                 // id at dialog setup (ItemDialogApItemPatch), so it survives renaming the items.
                 var chip = ItemDialogApItemPatch.CurrentApPickupIsGlossary
-                    ? GlossaryChipSprite.DialogIcon(ItemDialogApItemPatch.CurrentApPickupGlossaryGameId) : null;
+                    ? GlossaryChipSprite.DialogIcon(ItemDialogApItemPatch.CurrentApPickupGlossaryGameId)
+                    // Own trap → the icon of the item it impersonates. Not for a "Sent …
+                    // to …" dialog: that is someone else's item.
+                    : ItemDialogApItemPatch.CurrentApPickupTrapGameId != 0 && string.IsNullOrEmpty(recipientName)
+                        ? TrapManager.DisguiseDialogIcon(ItemDialogApItemPatch.CurrentApPickupTrapGameId)
+                        : null;
                 // For an outgoing "Sent … to …" dialog prefer the send-site's scouted
                 // icon class; the pickup-time static isn't refreshed on pot deliveries
                 // and would otherwise leak a stale icon from a prior pickup. Received-item

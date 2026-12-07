@@ -143,6 +143,17 @@ namespace LaMulana2Archipelago.Managers
                     return true;
                 }
 
+                // Trap AP items (921-924). Nothing goes into the inventory; the
+                // effect is queued and fired by TrapManager.Tick when it's safe.
+                if (TrapManager.IsTrap(gameId))
+                {
+                    LastGrantUsedPopupOnly = true;
+                    Plugin.Log.LogInfo($"[ITEM] AP trap: {TrapManager.Name(gameId)} (AP {apItemId}, index {queueIndex})");
+                    TrapManager.EnqueueFromQueue(gameId, queueIndex, Patches.ItemDialogPatch.PendingSenderName);
+                    FinishGrant(queueIndex, now);
+                    return true;
+                }
+
                 // Ammo bundle AP items (911-917). IDs match ItemID.cs / ids.py:
                 //   911 ShurikenBundle         -> 10 shuriken         (SUB_SYURIKEN)
                 //   912 RollingShurikenBundle  -> 10 rolling shuriken (SUB_KURUMA)

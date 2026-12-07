@@ -125,6 +125,14 @@ namespace LaMulana2Archipelago.Patches
                 return ShellHornSprite();
             }
 
+            // Own trap → a random real item's sprite, like a vanilla FakeItem. The
+            // caller caches it per chip, so it doesn't reshuffle every frame.
+            if (TrapManager.IsOwnTrapAt(locId) && SceneRandomizer.Instance != null)
+            {
+                var fake = SceneRandomizer.Instance.GetRandomSprite();
+                if (fake != null) return fake;
+            }
+
             // Own real LM item (below the filler/weight range): show its icon.
             var sr = SceneRandomizer.Instance;
             ItemID placed = sr != null ? sr.GetItemIDForLocation(locId) : ItemID.None;

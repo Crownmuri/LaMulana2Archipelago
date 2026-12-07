@@ -42,6 +42,15 @@ namespace LaMulana2Archipelago.Patches
                         if (chip != null) { sr.sprite = chip; return; }
                     }
 
+                    // Own trap → a random real item's sprite, like a vanilla FakeItem.
+                    if (TrapManager.IsOwnTrapAt(gloc) && SceneRandomizer.Instance != null)
+                    {
+                        var fake = SceneRandomizer.Instance.GetRandomSprite();
+                        if (fake != null) sr.sprite = fake;
+                        TrapManager.StripGlow(__instance); // after the swap, so the log names the shown icon
+                        if (fake != null) return;
+                    }
+
                     // Own Guardian Soul → the guardian's glossary portrait.
                     if (GuardianSoulManager.TryGetOwnSoulAt(gloc, out int soulId))
                     {

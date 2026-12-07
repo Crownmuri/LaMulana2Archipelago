@@ -137,9 +137,36 @@ namespace LaMulana2Archipelago.Patches
     /// </summary>
     internal static class GlossarySilentPickup
     {
+        /// <summary>
+        /// Own trap at a chest/pot/freestanding pickup: same silent consume as an own
+        /// glossary ROM. Firing the collected flag reports the check, and
+        /// CheckManager.TryDeliverOwnTrap then plays the evil horn and queues the trap.
+        /// </summary>
+        private static bool TryHandleOwnTrap(AbstractItemBase item, L2System sys, string caller)
+        {
+            if (item == null || sys == null) return false;
+            string label = item.itemLabel;
+            if (string.IsNullOrEmpty(label) || !label.StartsWith("AP Item", System.StringComparison.Ordinal))
+                return false;
+            if (!TreasureBoxSpritePatch.TryGetApLocation(item, out LocationID loc)) return false;
+            if (!TrapManager.IsOwnTrapAt(loc)) return false;
+
+            ItemPotPatch.PotFillerDialog = true; // skip the dialog prime in ReportLocation
+            if (item.itemGetFlags != null && item.itemGetFlags.Length > 0)
+                sys.setEffectFlag(item.itemGetFlags);
+            item.itemLabel = "Nothing";
+            item.itemGetFlags = new L2FlagBoxEnd[0];
+            Plugin.Log.LogInfo($"[TRAP/silent] {caller}: SILENT pickup of own trap at {loc}");
+            return true;
+        }
+
         /// <summary>True if the item was an own glossary ROM and was consumed silently.</summary>
         internal static bool TryHandle(AbstractItemBase item, L2System sys, string caller)
         {
+            // Own traps (any glossanity setting): no hold-up/dialog, like a FakeItem.
+            if (TryHandleOwnTrap(item, sys, caller))
+                return true;
+
             if (!GlossaryManager.Enabled || item == null || sys == null)
                 return false;
 

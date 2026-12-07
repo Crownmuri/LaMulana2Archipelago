@@ -649,7 +649,7 @@ namespace LaMulana2Archipelago.Managers
                 return L2SystemCore.getMapIconSprite(L2SystemCore.getItemData(itemName));
         }
 
-        private Sprite GetRandomSprite()
+        internal Sprite GetRandomSprite()
         {
             ItemID itemID = (ItemID)UnityEngine.Random.Range(1, (int)ItemID.Research10);
             ItemInfo itemInfo = ItemDB.GetItemInfo(itemID);
@@ -1021,9 +1021,16 @@ namespace LaMulana2Archipelago.Managers
                 // the fake-weight branch below — a real item (e.g. an own-world Fish Suit)
                 // would then play the evil-tune FakeItem and grant nothing. Treat them as
                 // real items, matching ChangeTreasureChests' hasExistingSprite guard.
-                bool isExistingItem = newItemID < ItemID.ChestWeight01
-                                  || (newItemID >= ItemID.RebirthSigil && newItemID <= ItemID.SacredOrb19)
-                                  || isApItem;
+                // An own-world trap rides the AP placeholder, but is dressed up as a
+                // vanilla FakeItem: a random item sprite whose pickup writes the
+                // placeholder's sheet-31 flag (reports the check → TrapManager) and
+                // (1,12) "conch wrong" (the evil horn).
+                bool isOwnTrap = isApItem && TrapManager.IsOwnTrapAt(locationID);
+
+                bool isExistingItem = !isOwnTrap
+                                  && (newItemID < ItemID.ChestWeight01
+                                      || (newItemID >= ItemID.RebirthSigil && newItemID <= ItemID.SacredOrb19)
+                                      || isApItem);
 
                 if (isExistingItem)
                 {

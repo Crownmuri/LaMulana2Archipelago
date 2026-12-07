@@ -177,6 +177,7 @@ namespace LaMulana2Archipelago.Managers
 
         private void HarvestField04()
         {
+            TrapManager.HarvestHorn(); // evil horn for own traps (no-op once cached)
             GetTreasureChest("turquiseChest", "Turquise Chest Prefab", true);
             CacheCursePrefab();
             CacheSpecialSoulGatesField04();
@@ -185,6 +186,7 @@ namespace LaMulana2Archipelago.Managers
 
         private void HarvestField05()
         {
+            TrapManager.HarvestHorn(); // evil horn for own traps (no-op once cached)
             GetTreasureChest("blueChest", "Blue Chest Prefab", false);
             CacheFirstNamedController("oneSoulGate", "One Soul Gate Prefab", "soul_gate");
             CacheFirstNamedController("oneSoul", "One Soul Prefab", "soul_cont");
@@ -192,17 +194,20 @@ namespace LaMulana2Archipelago.Managers
 
         private void HarvestField13()
         {
+            TrapManager.HarvestHorn(); // evil horn for own traps (no-op once cached)
             CacheFirstNamedController("nineSoulGate", "Nine Soul Gate Prefab", "soul_gate");
             CacheFirstNamedController("nineSoul", "Nine Soul Prefab", "soul_cont");
         }
 
         private void HarvestFieldP00()
         {
+            TrapManager.HarvestHorn(); // evil horn for own traps (no-op once cached)
             GetTreasureChest("redChest", "Red Chest Prefab", true);
         }
 
         private void HarvestField07()
         {
+            TrapManager.HarvestHorn(); // evil horn for own traps (no-op once cached)
             GetTreasureChest("pinkChest", "Pink Chest Prefab", true);
             CacheFirstNamedController("twoSoulGate", "Two Soul Gate Prefab", "soul_gate");
             CacheFirstNamedController("twoSoul", "Two Soul Prefab", "soul_cont");
@@ -210,6 +215,7 @@ namespace LaMulana2Archipelago.Managers
 
         private void HarvestField12()
         {
+            TrapManager.HarvestHorn(); // evil horn for own traps (no-op once cached)
             GetTreasureChest("yellowChest", "Yellow Chest Prefab", true);
         }
 

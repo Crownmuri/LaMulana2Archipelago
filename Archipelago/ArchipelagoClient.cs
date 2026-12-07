@@ -1,4 +1,4 @@
-using Archipelago.MultiClient.Net;
+﻿using Archipelago.MultiClient.Net;
 using Archipelago.MultiClient.Net.BounceFeatures.DeathLink;
 using Archipelago.MultiClient.Net.Enums;
 using Archipelago.MultiClient.Net.Exceptions;
@@ -224,6 +224,7 @@ namespace LaMulana2Archipelago.Archipelago
         // reconnect to the same seed so a drop doesn't silently undo them.
         private static bool? _keptDeathLink;
         private static bool? _keptHardMode;
+        private static bool? _keptKnockbackLink;
 
         public static ArchipelagoData ServerData = new();
         private ArchipelagoSession session;
@@ -367,6 +368,9 @@ namespace LaMulana2Archipelago.Archipelago
 
         public DeathLinkHandler DeathLinkHandler { get; private set; }
 
+        /// <summary>KnockbackLink for the current session (null when not connected).</summary>
+        public static KnockbackLinkHandler KnockbackLink { get; private set; }
+
         // =============================
         // Game Difficulty (Normal / Hard / Hardest)
         // =============================
@@ -469,6 +473,7 @@ namespace LaMulana2Archipelago.Archipelago
             Managers.CostumeManager.Reset();   // stop X-blocking costumes once AP is no longer active
             Patches.VirtualFlagManager.Reset();
             CheckManager.Reset();
+            Managers.TrapManager.Reset();
             ClearItemQueue();
             ServerData?.ClearSessionCache();
             if (ServerData != null)
@@ -571,6 +576,7 @@ namespace LaMulana2Archipelago.Archipelago
             GoalPending = false;
             _keptDeathLink = null;
             _keptHardMode = null;
+            _keptKnockbackLink = null;
             ResetReconnectBackoff();
 
             Plugin.Log.LogInfo("[AP] Disconnected and reverted to pre-connection state");
@@ -977,6 +983,13 @@ namespace LaMulana2Archipelago.Archipelago
 
                 Plugin.Log.LogInfo("[AP] DeathLink service initialized");
 
+                // KnockbackLink: after DeathLink, so both tags end up on the session.
+                KnockbackLink?.Dispose();
+                KnockbackLink = new KnockbackLinkHandler(
+                    session,
+                    ServerData.SlotName,
+                    ServerData.GetSlotBool("knockback_link", false));
+
                 GameDifficultyHandler = new GameDifficultyHandler(
                     ServerData.GetSlotInt("game_difficulty", 0));
                 Plugin.Log.LogInfo($"[AP] Game difficulty initial = {GameDifficultyHandler.State} (offset={GameDifficultyHandler.Level})");
@@ -991,9 +1004,12 @@ namespace LaMulana2Archipelago.Archipelago
                         DeathLinkHandler.ToggleDeathLink();
                     if (_keptHardMode.HasValue && _keptHardMode.Value != GameDifficultyHandler.IsHardMode)
                         GameDifficultyHandler.ToggleHardMode();
+                    if (_keptKnockbackLink.HasValue && KnockbackLink != null && _keptKnockbackLink.Value != KnockbackLink.IsEnabled)
+                        KnockbackLink.SetEnabled(_keptKnockbackLink.Value);
                 }
                 _keptDeathLink = null;
                 _keptHardMode = null;
+                _keptKnockbackLink = null;
                 ResetReconnectBackoff();
 
                 Authenticated = true;
@@ -1078,6 +1094,7 @@ namespace LaMulana2Archipelago.Archipelago
             {
                 _keptDeathLink = DeathLinkHandler?.IsEnabled;
                 _keptHardMode = GameDifficultyHandler?.IsHardMode;
+                _keptKnockbackLink = KnockbackLink?.IsEnabled;
             }
 
             // Before Authenticated/RoomSeed/Index are cleared below.
@@ -1095,6 +1112,8 @@ namespace LaMulana2Archipelago.Archipelago
             // stale handler would keep Update()-ing against a dead socket. The
             // next Connect() builds a fresh one from the new slot_data.
             DeathLinkHandler = null;
+            KnockbackLink?.Dispose();
+            KnockbackLink = null;
 
             // Shadow saves track the item count via _detachedIndex while
             // detached; the reconnect restores Index from it (OnSessionAttached).
@@ -1162,6 +1181,7 @@ namespace LaMulana2Archipelago.Archipelago
             Managers.GlossaryManager.Reset();
             Managers.CostumeManager.Reset();   // stop X-blocking costumes after disconnect
             CheckManager.Reset();
+            Managers.TrapManager.Reset();
             if (ServerData != null)
             {
                 ServerData.CheckedLocations.Clear();

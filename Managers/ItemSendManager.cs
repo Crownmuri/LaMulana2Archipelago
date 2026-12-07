@@ -456,6 +456,9 @@ namespace LaMulana2Archipelago.Managers
         /// current dialog (shows the guardian's glossary portrait), or -1.</summary>
         public static int CurrentApPickupSoulGameId { get; set; } = -1;
 
+        /// <summary>Game id of OUR trap behind the current AP pickup (0 = none); shown with the impersonated item's icon.</summary>
+        public static int CurrentApPickupTrapGameId { get; set; } = 0;
+
         /// <summary>AP location id primed by flows that open the item dialog with a bare
         /// "AP Item" (no sheet-31 suffix to resolve from): murals (SnapMenuPatch) and NPCs
         /// (KataribeDialogPatch). Lets StartSwitch resolve the glossary chip icon for those.
@@ -487,6 +490,7 @@ namespace LaMulana2Archipelago.Managers
             CurrentApPickupIsGlossary = false;
             CurrentApPickupGlossaryGameId = -1;
             CurrentApPickupSoulGameId = -1;
+            CurrentApPickupTrapGameId = 0;
             CurrentApPickupIconClass = ApIconClass.Plain;
 
             // Consume the pickup's captured answer up front, so it is dropped even on the
@@ -545,6 +549,8 @@ namespace LaMulana2Archipelago.Managers
                         CurrentApPickupGlossaryGameId = GlossaryManager.RomGameId(sc.ItemId);
                     else if (GuardianSoulManager.TryGetOwnSoulAt((LocationID)(glossaryApLoc - 430000L), out int soulId))
                         CurrentApPickupSoulGameId = soulId;
+                    else
+                        CurrentApPickupTrapGameId = TrapManager.OwnTrapIdAt((LocationID)(glossaryApLoc - 430000L));
                 }
 
                 // Prefer the pickup's own captured answer; flows that skip the capture
@@ -674,7 +680,9 @@ namespace LaMulana2Archipelago.Managers
                 var chip = CurrentApPickupIsGlossary
                     ? Patches.GlossaryChipSprite.DialogIcon(CurrentApPickupGlossaryGameId)
                     : CurrentApPickupSoulGameId >= 0
-                        ? Patches.GuardianSoulSprite.DialogIcon(CurrentApPickupSoulGameId) : null;
+                        ? Patches.GuardianSoulSprite.DialogIcon(CurrentApPickupSoulGameId)
+                        : CurrentApPickupTrapGameId != 0
+                            ? TrapManager.DisguiseDialogIcon(CurrentApPickupTrapGameId) : null;
                 con.Icon.sprite = chip ?? ApSpriteLoader.GetMapSprite(CurrentApPickupIconClass);
                 con.Icon.gameObject.SetActive(true);
             }
@@ -910,6 +918,11 @@ namespace LaMulana2Archipelago.Managers
                         if (Patches.ShopDialogPatch.IsGlossarySlot(__instance, idx, out int glossGameId))
                         {
                             chosenSprite = Patches.GlossaryChipSprite.ShopIcon(glossGameId);
+                        }
+                        else if (Patches.ShopDialogPatch.IsOwnTrapSlot(__instance, idx, out int trapGameId)
+                                 && (chosenSprite = TrapManager.DisguiseShopIcon(trapGameId)) != null)
+                        {
+                            // Own trap → the icon of the item it impersonates.
                         }
                         else if (Patches.ShopDialogPatch.IsSoulSlot(__instance, idx, out int soulGameId)
                                  && (chosenSprite = Patches.GuardianSoulSprite.ShopIcon(soulGameId)) != null)

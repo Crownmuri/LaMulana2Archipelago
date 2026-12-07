@@ -152,6 +152,21 @@ namespace LaMulana2Archipelago.Patches
                 return false;
             }
 
+            // === OWN TRAP: no hold-up / dialog, like a FakeItem ===
+            // Reporting the check runs CheckManager.TryDeliverOwnTrap: evil horn +
+            // the trap queued. The probe stamp keeps the location reading collected
+            // (a trap leaves nothing in the save to prove it), as for filler above.
+            if (TrapManager.IsOwnTrapAt(locId))
+            {
+                ItemPotPatch.PotFillerDialog = true;   // skip the dialog prime
+                CheckManager.NotifyLocation(locId);
+                PersistentInventoryManager.StampLocationProbe(sys, locId);
+                __instance.itemLabel = "Nothing";
+                __instance.itemGetFlags = new L2FlagBoxEnd[0];
+                Plugin.Log.LogInfo($"[TRAP/silent] {locId}: own trap at glossary chip");
+                return false;
+            }
+
             // === ITEM PATH: own non-ROM LM item, or AP/foreign placeholder ===
             var sr = SceneRandomizer.Instance;
             ItemID placed = sr != null ? sr.GetItemIDForLocation(locId) : ItemID.None;

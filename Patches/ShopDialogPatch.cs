@@ -323,6 +323,28 @@ namespace LaMulana2Archipelago.Patches
             return GuardianSoulManager.TryGetOwnSoulAt((LocationID)(int)(apLoc - 430000L), out gameId);
         }
 
+        /// <summary>True if the given shop slot holds one of this player's traps.
+        /// Same slot → AP location lookup as IsGlossarySlot.</summary>
+        public static bool IsOwnTrapSlot(ShopScript instance, int slot, out int gameId)
+        {
+            gameId = 0;
+            if (_slotApLocationIds.Count == 0 || instance == null) return false;
+
+            var t = Traverse.Create(instance);
+            var sys = t.Field("sys").GetValue<L2System>();
+            string sheetName = t.Field("sheet_name").GetValue<string>();
+            if (sys == null || string.IsNullOrEmpty(sheetName)) return false;
+
+            var shopDb = sys.getMojiScript(mojiScriptType.shop);
+            if (shopDb == null) return false;
+
+            int shopId = sys.mojiSheetNameToNo(sheetName, shopDb);
+            if (!_slotApLocationIds.TryGetValue(shopId + ":" + slot, out long apLoc)) return false;
+
+            gameId = TrapManager.OwnTrapIdAt((LocationID)(int)(apLoc - 430000L));
+            return gameId != 0;
+        }
+
         // ── Helper ───────────────────────────────────────────────────────────
 
         private static string GetApItemText(ArchipelagoClient client, string locationName)

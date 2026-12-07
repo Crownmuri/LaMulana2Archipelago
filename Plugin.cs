@@ -455,7 +455,13 @@ namespace LaMulana2Archipelago
                 return;
 
             // Comprehensive guard: dialog, menus, pause, transitions, death, etc.
-            if (!ItemGrantStateGuard.IsSafe(sys, pl))
+            bool safe = ItemGrantStateGuard.IsSafe(sys, pl);
+
+            // AP traps: armed effects (Gale Fumbula dash, Stinky Shoes trip) are
+            // maintained every frame; new traps only go off when safe.
+            Managers.TrapManager.Tick(sys, pl, safe);
+
+            if (!safe)
                 return;
 
             // Glossary-hunt goal: once the target entry count is reached, roll the
@@ -633,10 +639,27 @@ namespace LaMulana2Archipelago
                     ArchipelagoClient.DisconnectAndRevert();
                 }
 
+                // ===== KnockbackLink toggle button (directly above Disconnect) =====
+                var kbLink = Archipelago.ArchipelagoClient.KnockbackLink;
+                if (kbLink != null)
+                {
+                    Rect kbLinkRect = new Rect(disconnectRect.x, disconnectRect.yMin - 20, 125, 20);
+
+                    bool kbEnabled = kbLink.IsEnabled;
+
+                    Color oldColor = GUI.color;
+                    GUI.color = kbEnabled ? Color.red : Color.green;
+
+                    if (GUI.Button(kbLinkRect, kbEnabled ? "KBLink ON" : "KBLink OFF"))
+                        kbLink.ToggleEnabled();
+
+                    GUI.color = oldColor;
+                }
+
                 // ===== DeathLink toggle button =====
                 if (ArchipelagoClient.DeathLinkHandler != null)
                 {
-                    Rect deathLinkRect = new Rect(disconnectRect.x, disconnectRect.yMin - 20, 125, 20);
+                    Rect deathLinkRect = new Rect(disconnectRect.x, disconnectRect.yMin - 40, 125, 20);
 
                     bool enabled = ArchipelagoClient.DeathLinkHandler.IsEnabled;
 
@@ -658,7 +681,7 @@ namespace LaMulana2Archipelago
                 var diffHandler = Archipelago.ArchipelagoClient.GameDifficultyHandler;
                 if (diffHandler != null)
                 {
-                    Rect hardModeRect = new Rect(disconnectRect.x, disconnectRect.yMin - 40, 125, 20);
+                    Rect hardModeRect = new Rect(disconnectRect.x, disconnectRect.yMin - 60, 125, 20);
                     var diffState = diffHandler.State;
 
                     Color oldColor = GUI.color;

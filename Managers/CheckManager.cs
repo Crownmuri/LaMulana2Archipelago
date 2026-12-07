@@ -165,6 +165,33 @@ namespace LaMulana2Archipelago.Managers
         }
 
         /// <summary>
+        /// Own-world traps ride the per-location AP placeholder (randomizer.py
+        /// _is_glosspot_own), and our own items are never echoed back
+        /// (ItemsHandlingFlags.RemoteItems), so fire them here on the first report.
+        /// Only called past ReportLocation's dedup, so a re-pickup after a rewind
+        /// doesn't re-trigger.
+        /// </summary>
+        private static void TryDeliverOwnTrap(long apLocation)
+        {
+            try
+            {
+                var scouted = ArchipelagoClientProvider.Client?.GetItemAtLocation(apLocation);
+                if (scouted == null || !scouted.IsOwnItem) return;
+                int gameId = (int)(scouted.ItemId - BaseApItemId);
+                if (!TrapManager.IsTrap(gameId)) return;
+                Plugin.Log.LogInfo("[TRAP] Own-world " + TrapManager.Name(gameId) + " found at AP " + apLocation);
+                // Evil horn for every location type (freestanding FakeItems set it
+                // themselves too; a repeat write is harmless).
+                TrapManager.PlayEvilHorn(UnityEngine.Object.FindObjectOfType<L2Base.L2System>());
+                TrapManager.EnqueueOwn(gameId);
+            }
+            catch (System.Exception ex)
+            {
+                Plugin.Log.LogWarning("[TRAP] own trap delivery on check failed: " + ex.Message);
+            }
+        }
+
+        /// <summary>
         /// Glossary ROMs at NON-chip locations (shops, chests, NPC/Kataribe item-gives, puzzle
         /// rewards) suppress the local grant and would otherwise rely on the AP echo of our own
         /// item — which doesn't arrive for own-world finds, because ArchipelagoClient connects
@@ -411,6 +438,7 @@ namespace LaMulana2Archipelago.Managers
             }
 
             client.SendLocationCheck(apLocation);
+            TryDeliverOwnTrap(apLocation);
             TryDeliverOwnGlossaryRom(apLocation);
             TryDeliverOwnCostume(apLocation);
             GuardianSoulManager.TryDeliverOwnSoulOnCheck(apLocation);
