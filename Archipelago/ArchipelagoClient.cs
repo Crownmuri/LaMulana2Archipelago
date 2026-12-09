@@ -1038,6 +1038,7 @@ namespace LaMulana2Archipelago.Archipelago
                 }
 
                 FlushUnsentChecks();
+                FlushPendingEntrances(reattachSameSeed);
 
                 SetPhase(ConnectionPhase.Scouting);
                 Patches.ShopDialogPatch.Reapply();
@@ -1371,6 +1372,87 @@ namespace LaMulana2Archipelago.Archipelago
             catch (Exception ex)
             {
                 Plugin.Log.LogWarning($"[AP] Datastorage write failed for {guardian}: {ex.Message}");
+            }
+        }
+
+        // Entrances walked while a dropped online session was still being
+        // played; flushed on reattach to the same seed, dropped otherwise.
+        private static readonly Dictionary<int, int> _pendingEntrances = new Dictionary<int, int>();
+        private static readonly object _pendingEntrancesLock = new object();
+
+        /// <summary>
+        /// Mirror a walked entrance to AP datastorage for PopTracker autofill.
+        ///
+        /// Key format: lamulana2_entrances_{team}_{slot}
+        /// Value: {"&lt;from ExitID&gt;": &lt;to ExitID&gt;, ...}, merged with an
+        /// idempotent update operation. Directed; the tracker handles coupling.
+        /// </summary>
+        public void RecordEntranceVisit(int fromExit, int toExit)
+        {
+            if (OfflineMode) return;
+
+            if (!Authenticated || session == null)
+            {
+                if (ShadowSaveManager.HasDetachedSession)
+                {
+                    lock (_pendingEntrancesLock) _pendingEntrances[fromExit] = toExit;
+                    Plugin.Log.LogInfo($"[AP] Queued entrance {fromExit} -> {toExit} until reconnect.");
+                }
+                return;
+            }
+
+            SendEntrances(new Dictionary<int, int> { [fromExit] = toExit });
+        }
+
+        /// <summary>
+        /// On (re)connect: send entrances queued during a socket drop if this is
+        /// the same seed, otherwise discard them.
+        /// </summary>
+        private void FlushPendingEntrances(bool sameSeed)
+        {
+            Dictionary<int, int> pending;
+            lock (_pendingEntrancesLock)
+            {
+                pending = new Dictionary<int, int>(_pendingEntrances);
+                _pendingEntrances.Clear();
+            }
+            if (pending.Count == 0 || !sameSeed) return;
+
+            SendEntrances(pending);
+            Plugin.Log.LogInfo($"[AP] Re-sent {pending.Count} entrance(s) walked while disconnected.");
+        }
+
+        private void SendEntrances(Dictionary<int, int> entrances)
+        {
+            try
+            {
+                var conn = session.ConnectionInfo;
+                string key = $"lamulana2_entrances_{conn.Team}_{conn.Slot}";
+
+                var value = new JObject();
+                foreach (var kv in entrances) value[kv.Key.ToString()] = kv.Value;
+
+                var packet = new SetPacket
+                {
+                    Key = key,
+                    DefaultValue = new JObject(),
+                    WantReply = false,
+                    Operations = new[]
+                    {
+                        new OperationSpecification
+                        {
+                            OperationType = OperationType.Update,
+                            Value = value
+                        }
+                    }
+                };
+
+                session.Socket.SendPacketAsync(packet);
+                Plugin.Log.LogInfo($"[AP] Datastorage update sent: {key} += {value.ToString(Newtonsoft.Json.Formatting.None)}");
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning($"[AP] Entrance datastorage write failed: {ex.Message}");
             }
         }
 

@@ -59,8 +59,10 @@ namespace LaMulana2Archipelago.Managers
         // and gate_entrances, plus own_placeholder_items (the real own-world
         // ItemID behind each per-location AP placeholder).
         // v6 appends the shuffle_guardian_souls bool after own_placeholder_items.
+        // v7 appends the decoupled_entrances bool after the v6 client-side
+        // defaults (unchecked_pot/glossary_indicators, infinite_starting_ammo).
         // All versions remain readable: missing sections fall back to defaults.
-        private const int Lm2apSupportedVersion = 6;
+        private const int Lm2apSupportedVersion = 7;
 
         public static string SeedPath
         {
@@ -208,6 +210,7 @@ namespace LaMulana2Archipelago.Managers
                 dict["glossary_hunt_count"] = 0;
                 dict["oannesanity"] = 0;
                 dict["gate_entrances"] = 0;
+                dict["decoupled_entrances"] = 0;
                 foreach (string category in EntranceCategories) dict[category] = 0;
                 foreach (string pool in PotPools) dict["potsanity_" + pool] = 0;
                 foreach (string pool in GlossPools) dict["glossanity_" + pool] = 0;
@@ -482,6 +485,14 @@ namespace LaMulana2Archipelago.Managers
                                 dict["unchecked_glossary_indicators"] = br.ReadBoolean() ? 1 : 0;
                                 dict["infinite_starting_ammo"]        = br.ReadBoolean() ? 1 : 0;
                             }
+                        }
+
+                        // --- v7: decoupled ("insanity") entrances. When set, the
+                        //     seed.lm2r entrance list is directed: each (a, b)
+                        //     is one-way and LoadFromSlotData must not mirror it.
+                        if (version >= 7)
+                        {
+                            dict["decoupled_entrances"] = br.ReadBoolean() ? 1 : 0;
                         }
                     }
                 }

@@ -28,6 +28,9 @@ namespace LaMulana2Archipelago.UAT
     ///   items            array   game ItemIDs held, repeated per copy
     ///   locations        array   game LocationIDs checked
     ///   guardian_kills   array   LocationID enum names, e.g. "Fafnir"
+    ///   entrances_visited object ExitID (string key) -> ExitID: shuffled exits
+    ///                            the player walked through, directed (taken ->
+    ///                            arrived at); the tracker does the coupling
     ///   dissonance_count number  cumulative natural dissonances
     ///   shop_items       object  LocationID (string key) -> ItemID
     ///
@@ -56,6 +59,7 @@ namespace LaMulana2Archipelago.UAT
         private static readonly JArray GuardianKills = new JArray();
         private static readonly HashSet<long> SeenLocations = new HashSet<long>();
         private static readonly HashSet<string> SeenGuardians = new HashSet<string>();
+        private static readonly JObject EntrancesVisited = new JObject();
 
         // location game id -> item game id, from the seed's placements.
         private static readonly Dictionary<int, int> Placements = new Dictionary<int, int>();
@@ -96,9 +100,11 @@ namespace LaMulana2Archipelago.UAT
                 Vars["items"] = Items;
                 Vars["locations"] = Locations;
                 Vars["guardian_kills"] = GuardianKills;
+                EntrancesVisited.RemoveAll();
+                Vars["entrances_visited"] = EntrancesVisited;
                 Vars["dissonance_count"] = 0;
             }
-            BroadcastVars("items", "locations", "guardian_kills", "dissonance_count");
+            BroadcastVars("items", "locations", "guardian_kills", "entrances_visited", "dissonance_count");
         }
 
         // ============================================================
@@ -259,6 +265,26 @@ namespace LaMulana2Archipelago.UAT
                 Vars["guardian_kills"] = GuardianKills;
             }
             BroadcastVars("guardian_kills");
+        }
+
+        /// <summary>
+        /// A shuffled entrance the player walked through (EntranceVisitReporter).
+        /// Offline twin of the lamulana2_entrances_{team}_{slot} datastorage key,
+        /// same {"from": to} shape.
+        /// </summary>
+        public static void AddEntranceVisit(int fromExit, int toExit)
+        {
+            if (!Socket.Running) return;
+
+            string key = fromExit.ToString();
+            lock (StateLock)
+            {
+                var existing = EntrancesVisited[key];
+                if (existing != null && (int)existing == toExit) return;
+                EntrancesVisited[key] = toExit;
+                Vars["entrances_visited"] = EntrancesVisited;
+            }
+            BroadcastVars("entrances_visited");
         }
 
         /// <summary>

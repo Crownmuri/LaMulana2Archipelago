@@ -35,6 +35,9 @@ namespace LaMulana2Archipelago.Managers
         private Dictionary<ExitID, int> soulGateValueMap = new();
         private readonly HashSet<int> processedClosets = new();
         private readonly HashSet<int> processedGates = new();
+        // Gate instance id -> the shuffled exit it was rewritten from. Read by
+        // EntranceVisitPatch when the gate's transition actually fires.
+        private readonly Dictionary<int, ExitID> gateSourceExits = new();
         // Per-location display name. Populated by AP slot_data["location_labels"]
         // (online) or seed.lm2ap (offline). Used to label items in places where
         // the vanilla BoxName doesn't carry the AP-specific suffix, e.g.
@@ -117,6 +120,7 @@ namespace LaMulana2Archipelago.Managers
             shopToItemMap.Clear();
             cursedChests.Clear();
             exitToExitMap.Clear();
+            EntranceVisitReporter.Reset();
             soulGateValueMap.Clear();
             locationLabelMap.Clear();
 
@@ -216,7 +220,12 @@ namespace LaMulana2Archipelago.Managers
                     cursedChests.Add((LocationID)(int)token);
             }
 
-            // Entrance pairs
+            // Entrance pairs. Coupled (default): one entry per pair, mirrored both
+            // ways. Decoupled ("insanity", full_random_entrances=2): each [a, b] is
+            // one-way -- taking a lands at b's anchor -- and every shuffled exit
+            // already appears once as a source, so the reverse must NOT be inserted.
+            bool decoupledEntrances = serverData.GetSlotBool("decoupled_entrances", false);
+            int entrancePairCount = 0;
             if (slotData.TryGetValue("entrance_pairs", out object rawEntr) && rawEntr is JArray entrArr)
             {
                 foreach (var pair in entrArr)
@@ -227,7 +236,9 @@ namespace LaMulana2Archipelago.Managers
                         ExitID e1 = (ExitID)(int)arr[0];
                         ExitID e2 = (ExitID)(int)arr[1];
                         exitToExitMap[e1] = e2;
-                        exitToExitMap[e2] = e1;
+                        if (!decoupledEntrances)
+                            exitToExitMap[e2] = e1;
+                        entrancePairCount++;
                     }
                 }
             }
@@ -270,7 +281,8 @@ namespace LaMulana2Archipelago.Managers
             SetStartFieldName();
 
             Plugin.Log.LogInfo($"[SceneRando] Loaded: {locationToItemMap.Count} items, {shopToItemMap.Count} shops, " +
-                $"{cursedChests.Count} cursed, {exitToExitMap.Count / 2} entrance pairs, " +
+                $"{cursedChests.Count} cursed, {entrancePairCount} " +
+                $"{(decoupledEntrances ? "one-way entrances (decoupled)" : "entrance pairs")}, " +
                 $"{soulGateValueMap.Count / 2} soul gates, randomDissonance={randomDissonance}");
 
             IsRandomising = true;
@@ -339,6 +351,7 @@ namespace LaMulana2Archipelago.Managers
 
                 processedClosets.Clear();
                 processedGates.Clear();
+                gateSourceExits.Clear();
 
                 List<GameObject> objectsToDeactivate = new List<GameObject>();
 
@@ -1978,6 +1991,7 @@ namespace LaMulana2Archipelago.Managers
                     gate.AnchorName = destinationInfo.AnchorName;
                     gate.FieldNo = destinationInfo.FieldNo;
                     gate.AnchorID = -1;
+                    gateSourceExits[gate.GetInstanceID()] = exitID;
 
                     ExitInfo exitInfo = ExitDB.GetExitInfo(exitID);
 
@@ -2206,9 +2220,23 @@ namespace LaMulana2Archipelago.Managers
             gate.FieldNo = destinationInfo.FieldNo;
             gate.AnchorID = -1;
             gate.bgmFadeOut = false;
+            gateSourceExits[gate.GetInstanceID()] = exitID;
 
             Plugin.Log.LogInfo($"[SceneRando] Rewrote late-spawned gate '{gate.gameObject.name}' " +
                 $"({exitID} -> {destinationID}) on {field}");
+        }
+
+        /// <summary>
+        /// Called by EntranceVisitPatch once a gate's transition has committed.
+        /// Reports (source exit -> destination) for gates this class rewrote;
+        /// unshuffled gates were never recorded and report nothing.
+        /// </summary>
+        public void OnGateTransitionFired(AnchorGateZ gate)
+        {
+            if (gate == null) return;
+            if (!gateSourceExits.TryGetValue(gate.GetInstanceID(), out ExitID from)) return;
+            if (!exitToExitMap.TryGetValue(from, out ExitID to)) return;
+            EntranceVisitReporter.Report(from, to);
         }
 
         private ExitID GetExitIDFromAnchorName(string anchorName, string field)
