@@ -987,6 +987,11 @@ namespace LaMulana2Archipelago
             // here and stamp (25,2)=1 if it is still missing.
             Managers.IxtabRespawnSync.NotifySceneLoaded();
 
+            // Nidhogg / Cetus: the kill leaves their room state at 1, and only
+            // watchers on the screen past the exit write 2. A randomized exit
+            // skips that screen, so commit it here or the boss respawns.
+            Managers.MinibossStateCommitSync.NotifySceneLoaded();
+
             // Post-Ragnarok altar: vanilla only flips (7,93) from a watcher that
             // lives in Immortal Battlefield. Do it on any scene load once Heimdall
             // is down and Indra has called Jormungand's Ankh. This runs before the
