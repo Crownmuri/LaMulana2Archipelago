@@ -1409,6 +1409,11 @@ namespace LaMulana2Archipelago.Managers
                 }
                 else if (flagWatcher.name == "ragnarok")
                 {
+                    // Only live in field03 (fieldChecker/f03/On). The rando guarded it on
+                    // (3,14)>=2 so the post-Ragnarok altar can't lock out Jormungand's Ankh.
+                    // Gate on Indra's Ankh call (7,61)>=1 instead: from then on IB's "ankh"
+                    // watcher spawns the Ankh whatever (7,93) is. Matches RagnarokAltarSync,
+                    // which applies the same rule outside IB.
                     foreach (L2FlagBoxParent flagBoxParent in flagWatcher.CheckFlags)
                     {
                         L2FlagBox[] flagBoxes = new L2FlagBox[3];
@@ -1416,11 +1421,21 @@ namespace LaMulana2Archipelago.Managers
                         flagBoxes[1] = flagBoxParent.BOX[1];
                         flagBoxes[2] = new L2FlagBox()
                         {
-                            seet_no1 = 3, flag_no1 = 14, seet_no2 = -1, flag_no2 = 2,
+                            seet_no1 = 7, flag_no1 = 61, seet_no2 = -1, flag_no2 = 1,
                             comp = COMPARISON.GreaterEq, logic = LOGIC.AND
                         };
                         flagBoxParent.BOX = flagBoxes;
                     }
+                }
+                else if (fieldName == "field02" && flagWatcher.name == "Ex_ladder")
+                {
+                    // (6,26)>=1 & (25,0)==0 → (25,0)=1: the post-Heimdall DLC ladder, which
+                    // IxtabRespawnSync also keys off. Vanilla authors it as a VIEW task in
+                    // room C2 (the grail room), so it only ticks while the player stands in
+                    // C2, not in Heimdall's room C4. Switch it to ANYWHERE so it fires as soon
+                    // as Heimdall dies. Safe here: baseInitialization reads startAreaMode
+                    // in Start(), which runs after sceneLoaded.
+                    flagWatcher.startAreaMode = MoveCharacterBase.ActionstartAreaMode.ANYWHERE;
                 }
 
                 if (fieldName == "fieldL00")

@@ -217,6 +217,10 @@ namespace LaMulana2Archipelago.Patches
             // Annwfn DLC ladder (25,0) armed by the Heimdall kill → spawn the
             // Ixtab rematch (25,2)=1. Filters internally to the ladder flag.
             IxtabRespawnSync.OnNumericFlagWrite(__instance, seet_no, flag_no);
+
+            // Heimdall down + Indra's Ankh call → post-Ragnarok altar (7,93)=1.
+            // Filters internally; does nothing while inside the altar (fieldP01).
+            RagnarokAltarSync.OnNumericFlagWrite(__instance, seet_no, flag_no);
         }
     }
 
@@ -357,6 +361,9 @@ namespace LaMulana2Archipelago.Patches
             // setEffectFlag → addFlag, so field02's "Ex_ladder" write of
             // (25,0)=1 (the post-Heimdall ladder) lands here, not in setFlagData.
             IxtabRespawnSync.OnNumericFlagWrite(__instance, seet_no1, flag_no1);
+
+            // Watcher/talk writes of (3,86)/(7,61)/(3,14) → post-Ragnarok altar.
+            RagnarokAltarSync.OnNumericFlagWrite(__instance, seet_no1, flag_no1);
         }
     }
 }

@@ -987,6 +987,12 @@ namespace LaMulana2Archipelago
             // here and stamp (25,2)=1 if it is still missing.
             Managers.IxtabRespawnSync.NotifySceneLoaded();
 
+            // Post-Ragnarok altar: vanilla only flips (7,93) from a watcher that
+            // lives in Immortal Battlefield. Do it on any scene load once Heimdall
+            // is down and Indra has called Jormungand's Ankh. This runs before the
+            // scene's objects Start(), so the altar loads in the right version.
+            Managers.RagnarokAltarSync.NotifySceneLoaded(scene.name);
+
             // Souls / Obliterated items live in the save state; after a load or
             // death rewind, re-check what the completed checks still owe us.
             Managers.GuardianSoulManager.RequestScan();
