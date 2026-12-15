@@ -95,6 +95,15 @@ namespace LaMulana2Archipelago.Patches
             // Cache the real chip sprite so shops/dialog/non-chip freestanding can reuse it.
             if (GlossaryChipSprite.LiveChip == null) GlossaryChipSprite.LiveChip = sr.sprite;
 
+            // Own filler → the reward's own drop sprite at drop size (see TryFillerStyle).
+            if (TryFillerStyle(__instance, locId, out Style filler))
+            {
+                sr.sprite = filler.sprite;
+                __instance.transform.localScale = filler.scale;
+                _cache[instanceId] = filler;
+                return;
+            }
+
             Sprite target = ResolveFloorSprite(locId);
             if (target == null) { _skip.Add(instanceId); return; }
 
@@ -173,6 +182,76 @@ namespace LaMulana2Archipelago.Patches
                 return ApSpriteLoader.GetMapSprite(CheckManager.GetApIconClassAt(locId));
 
             return ShellHornSprite();
+        }
+
+        /// <summary>
+        /// Own filler at a chip: show what you'll get instead of a Shell Horn squeezed
+        /// into the chip's small footprint. The sprite comes from the matching
+        /// DropItemGenerator prefab (large coin, weight, or the ammo drop) and is
+        /// rendered at that prefab's world size, so it reads like a real drop; the
+        /// pickup then grants directly (MonsterChipGlossaryPatch FILLER PATH).
+        /// Falls back to the Shell Horn at chip size when no prefab sprite is found.
+        /// </summary>
+        private static bool TryFillerStyle(MonsterChipScript chip, LocationID locId, out Style style)
+        {
+            style = default(Style);
+            var scouted = ArchipelagoClientProvider.Client?.GetItemAtLocation(430000L + (int)locId);
+            if (scouted == null || !scouted.IsOwnItem || scouted.ItemName == null
+                || !ItemPotPatch.TryParseReward(scouted.ItemName, out string rewardType, out _))
+                return false;
+
+            Vector3 orig = chip.transform.localScale;
+            SpriteRenderer src = FillerDropRenderer(chip, rewardType);
+            if (src == null || src.sprite == null)
+            {
+                Sprite shell = ShellHornSprite();
+                if (shell == null) return false;
+                style = new Style { sprite = shell, scale = new Vector3(orig.x * IconScale, orig.y * IconScale, orig.z) };
+                return true;
+            }
+
+            // Match the prefab renderer's world scale (prefab asset root sits at identity).
+            Vector3 want = src.transform.lossyScale;
+            Vector3 parent = chip.transform.parent != null ? chip.transform.parent.lossyScale : Vector3.one;
+            float sx = Mathf.Approximately(parent.x, 0f) ? want.x : want.x / parent.x;
+            float sy = Mathf.Approximately(parent.y, 0f) ? want.y : want.y / parent.y;
+            style = new Style { sprite = src.sprite, scale = new Vector3(sx, sy, orig.z) };
+            return true;
+        }
+
+        /// <summary>SpriteRenderer of the DropItemGenerator prefab for a filler reward type.</summary>
+        private static SpriteRenderer FillerDropRenderer(MonsterChipScript chip, string rewardType)
+        {
+            try
+            {
+                var core = Traverse.Create(chip).Method("getL2Core").GetValue<L2SystemCore>();
+                if (core == null) return null;
+                var gen = Traverse.Create(core).Property("dropItemGenerator").GetValue<DropItemGeneratorScript>()
+                       ?? Traverse.Create(core).Field("dropItemGen").GetValue<DropItemGeneratorScript>();
+                if (gen == null) return null;
+
+                GameObject prefab;
+                switch (rewardType)
+                {
+                    case "Coin":      prefab = gen.coin100Prefab ?? gen.coin50Prefab ?? gen.coin30Prefab ?? gen.coin10Prefab; break;
+                    case "Weight":    prefab = gen.weightPrefab; break;
+                    case "Shuriken":  prefab = gen.shurikenBltPrefab; break;
+                    case "RShuriken": prefab = gen.wheelShurikenBltPrefab; break;
+                    case "ESpear":    prefab = gen.yariBltPrefab; break;
+                    case "FlareGun":  prefab = gen.flareBltPrefab; break;
+                    case "Caltrops":  prefab = gen.makibishiBltPrefab; break;
+                    case "Chakram":   prefab = gen.chakramBltPrefab; break;
+                    case "Bomb":      prefab = gen.grenadeBltPrefab; break;
+                    default:          prefab = null; break;
+                }
+                if (prefab == null) return null;
+                return prefab.GetComponent<SpriteRenderer>() ?? prefab.GetComponentInChildren<SpriteRenderer>(true);
+            }
+            catch (System.Exception ex)
+            {
+                Plugin.Log.LogWarning("[GLOSSARY] filler drop sprite lookup failed: " + ex.Message);
+                return null;
+            }
         }
 
         private static Sprite ShellHornSprite()

@@ -9,11 +9,12 @@ namespace LaMulana2Archipelago.Patches
 {
     /// <summary>
     /// Enemy-drop and NPC-talk glossary checks that hold our OWN filler (coins /
-    /// weights / ammo) skip the Shell Horn chip stage: the check is reported and the
-    /// filler drops physically the moment the chip would appear, instead of
-    /// spawning a chip that has to be picked up first and only then pops into
-    /// filler (MonsterChipGlossaryPatch's FILLER PATH, which still covers
-    /// freestanding glossary chips).
+    /// weights / ammo) skip the Shell Horn chip stage: the check is reported the
+    /// moment the chip would appear, and the filler drops physically (enemy drops)
+    /// or goes straight into the inventory (NPC talk chips), instead of
+    /// spawning a chip that has to be walked to first (MonsterChipGlossaryPatch's
+    /// FILLER PATH, which still covers freestanding glossary chips and grants the
+    /// filler straight into the inventory on touch).
     ///
     ///   • Enemy drops — <see cref="MonsterChipDropGatePatch"/> calls
     ///     <see cref="TryDropInstead"/> instead of instantiating the chip.
@@ -26,11 +27,32 @@ namespace LaMulana2Archipelago.Patches
         internal const string TalkChipPrefix = "chipN-Talk";
 
         /// <summary>
-        /// If <paramref name="loc"/> holds our own filler and isn't collected, reports
-        /// the check and drops the filler at <paramref name="pos"/>. Returns true when
-        /// it did (the caller must then not show a chip).
+        /// Talk chips that keep the normal chip stage. Sakit's chip (field14
+        /// `chipN-Talk 14-15`, both copies) appears far from the player once Sakit has
+        /// left, so an instant drop there would land out of sight; the player walks to
+        /// the chip as usual and MonsterChipGlossaryPatch's FILLER PATH grants it on touch.
         /// </summary>
-        internal static bool TryDropInstead(L2System sys, LocationID loc, Vector3 pos, string caller)
+        private static readonly int[] TalkChipExcludedBookFlags = { 222 };
+
+        internal static bool IsTalkChipExcluded(MonsterChipScript chip)
+        {
+            return System.Array.IndexOf(TalkChipExcludedBookFlags, GetBookFlag(chip)) >= 0;
+        }
+
+        private static int GetBookFlag(MonsterChipScript chip)
+        {
+            int chipId = Traverse.Create(chip).Field("chipId").GetValue<int>();
+            return chipId > -1 ? chipId : chip.itemValue;
+        }
+
+        /// <summary>
+        /// If <paramref name="loc"/> holds our own filler and isn't collected, reports
+        /// the check and drops the filler at <paramref name="pos"/> — or, with
+        /// <paramref name="grantDirect"/>, grants it straight into the inventory.
+        /// Returns true when it did (the caller must then not show a chip).
+        /// </summary>
+        internal static bool TryDropInstead(L2System sys, LocationID loc, Vector3 pos, string caller,
+            bool grantDirect = false)
         {
             if (sys == null || loc == LocationID.None) return false;
             if (GlossaryManager.IsLocationCollected(loc)) return false;
@@ -40,8 +62,16 @@ namespace LaMulana2Archipelago.Patches
                 || !ItemPotPatch.TryParseReward(scouted.ItemName, out _, out _))
                 return false;
 
-            pos.y += 1.5f; // same lift as the chip-pickup filler path
-            ItemPotPatch.DropFillerAt(sys, pos, scouted.ItemName);
+            if (grantDirect)
+            {
+                // Straight into the inventory (popup + SFX), like a freestanding chip.
+                if (!ItemGrantManager.GrantFillerReward(sys, scouted.ItemName)) return false;
+            }
+            else
+            {
+                pos.y += 1.5f; // same lift as the chip-pickup filler path
+                ItemPotPatch.DropFillerAt(sys, pos, scouted.ItemName);
+            }
 
             // Filler shows only its own pop-up on pickup: no dialog prime.
             ItemPotPatch.PotFillerDialog = true;
@@ -50,23 +80,21 @@ namespace LaMulana2Archipelago.Patches
             // it stays collected until a rewind (same as the chip-pickup filler path).
             PersistentInventoryManager.StampLocationProbe(sys, loc);
 
-            Plugin.Log.LogInfo($"[GLOSSARY/instant] {caller}: {loc} → dropped {scouted.ItemName} directly");
+            Plugin.Log.LogInfo($"[GLOSSARY/instant] {caller}: {loc} → {(grantDirect ? "granted" : "dropped")} {scouted.ItemName} directly");
             return true;
         }
 
         /// <summary>Glossary location of a chip (chipId, or itemValue for drops).</summary>
         internal static bool TryGetChipLocation(MonsterChipScript chip, out LocationID loc)
         {
-            int chipId = Traverse.Create(chip).Field("chipId").GetValue<int>();
-            int bookFlag = chipId > -1 ? chipId : chip.itemValue;
-            return GlossaryManager.TryGetLocation(bookFlag, out loc);
+            return GlossaryManager.TryGetLocation(GetBookFlag(chip), out loc);
         }
     }
 
     /// <summary>
     /// NPC talk chips: on the first frame a not-yet-collected talk chip is active
-    /// (its talk has run), turn it straight into its own filler drop and retire the
-    /// chip — no post-talk wait, since a filler drop opens no dialog.
+    /// (its talk has run), grant its own filler straight into the inventory (popup +
+    /// SFX) and retire the chip — no post-talk wait, since a filler grant opens no dialog.
     /// </summary>
     [HarmonyPatch(typeof(MonsterChipScript), nameof(MonsterChipScript.groundFirst))]
     internal static class TalkChipInstantFillerPatch
@@ -81,6 +109,7 @@ namespace LaMulana2Archipelago.Patches
             {
                 if (Traverse.Create(__instance).Field("finished").GetValue<bool>()) return;
                 if (!__instance.isItemActive()) return;
+                if (GlossaryInstantFiller.IsTalkChipExcluded(__instance)) return;
                 if (!GlossaryInstantFiller.TryGetChipLocation(__instance, out LocationID loc)) return;
 
                 // No IsSafe gate here on purpose: its post-talk grace window (1 s after
@@ -92,7 +121,8 @@ namespace LaMulana2Archipelago.Patches
                 var pl = sys?.getPlayer();
                 if (pl == null || sys.getPlayerHP() <= 0) return; // retry next frame
 
-                if (!GlossaryInstantFiller.TryDropInstead(sys, loc, __instance.transform.position, "TalkChip"))
+                if (!GlossaryInstantFiller.TryDropInstead(sys, loc, __instance.transform.position, "TalkChip",
+                        grantDirect: true))
                     return;
 
                 __instance.itemLabel = "Nothing";

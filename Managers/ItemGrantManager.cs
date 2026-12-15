@@ -668,6 +668,33 @@ namespace LaMulana2Archipelago.Managers
         }
 
         /// <summary>
+        /// Own filler picked up in the world, by AP item name ("30 Coins", "1 Weight",
+        /// "10 Shuriken", …): straight into the inventory with the pickup popup + SFX,
+        /// like a freestanding FakeItem, instead of a physical drop. Returns false when
+        /// the name isn't filler (nothing granted).
+        /// </summary>
+        public static bool GrantFillerReward(L2System sys, string itemName)
+        {
+            if (sys == null || itemName == null
+                || !Patches.ItemPotPatch.TryParseReward(itemName, out string rewardType, out int amount))
+                return false;
+
+            switch (rewardType)
+            {
+                case "Coin":      GrantCoins(sys, amount, itemName); return true;
+                case "Weight":    GrantWeights(sys, amount, itemName); return true;
+                case "Shuriken":  GrantAmmo(sys, SUBWEAPON.SUB_SYURIKEN, amount); return true;
+                case "RShuriken": GrantAmmo(sys, SUBWEAPON.SUB_KURUMA, amount); return true;
+                case "ESpear":    GrantAmmo(sys, SUBWEAPON.SUB_DAICHI, amount); return true;
+                case "FlareGun":  GrantAmmo(sys, SUBWEAPON.SUB_HATUDAN, amount); return true;
+                case "Caltrops":  GrantAmmo(sys, SUBWEAPON.SUB_MAKIBI, amount); return true;
+                case "Chakram":   GrantAmmo(sys, SUBWEAPON.SUB_CHAKURA, amount); return true;
+                case "Bomb":      GrantAmmo(sys, SUBWEAPON.SUB_BOM, amount); return true;
+                default:          return false;
+            }
+        }
+
+        /// <summary>
         /// Non-blocking filler notification: shows the small popup above the
         /// player (same widget CoinScript/DropItemScript use when picking up
         /// world drops) and plays the given SFX. Does NOT open the item dialog

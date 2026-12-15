@@ -21,10 +21,10 @@ namespace LaMulana2Archipelago.Patches
     /// itemGetFlags even when this Prefix returns false, so we configure those.
     ///
     /// Three cases, matching ItemPotPatch:
-    ///   - Filler (own coins/weights/ammo): physically dropped via
-    ///     ItemPotPatch.DropFillerAt — NOT via CreateGetFlags (a filler ItemID has
-    ///     no valid flag backing; feeding it to setEffectFlag→addFlag crashes with
-    ///     IndexOutOfRange). Book flag set directly; itemGetFlags left empty.
+    ///   - Filler (own coins/weights/ammo): granted straight into the inventory via
+    ///     ItemGrantManager.GrantFillerReward (popup + SFX, like a FakeItem) — NOT via
+    ///     CreateGetFlags (a filler ItemID has no valid flag backing; feeding it to
+    ///     setEffectFlag→addFlag crashes with IndexOutOfRange). itemGetFlags left empty.
     ///   - Own LM item (Life Sigil, …): itemLabel = BoxName, itemGetFlags =
     ///     CreateGetFlags(item) + book flag → granted natively with the real sprite.
     ///   - AP / foreign: itemLabel = "AP Item" + book flag → server echo delivers.
@@ -113,16 +113,13 @@ namespace LaMulana2Archipelago.Patches
 
             var scouted = ArchipelagoClientProvider.Client?.GetItemAtLocation(apLoc);
 
-            // === FILLER PATH: own coins/weights/ammo dropped physically ===
+            // === FILLER PATH: own coins/weights/ammo straight into the inventory ===
+            // Same as a freestanding FakeItem: popup + SFX, no physical drop to chase
+            // (and no drop pickup delay). The chip's floor sprite already shows the
+            // reward (MonsterChipSpritePatch).
             if (scouted != null && scouted.IsOwnItem && scouted.ItemName != null
-                && ItemPotPatch.TryParseReward(scouted.ItemName, out _, out _))
+                && ItemGrantManager.GrantFillerReward(sys, scouted.ItemName))
             {
-                Vector3 pos = Traverse.Create(__instance).Field("actionPosition").GetValue<Vector3>();
-                pos.y += 1.5f;
-                ItemPotPatch.DropFillerAt(sys, pos, scouted.ItemName);
-
-                int seFiller = core.seManager.playSE(__instance.gameObject, 23);
-                core.seManager.releaseGameObjectFromPlayer(seFiller);
 
                 // Filler shows only the coin/weight pop-up — suppress the dialog prime
                 // (reuse the pot-filler skip path in CheckManager.ReportLocation).
