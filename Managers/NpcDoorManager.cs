@@ -330,6 +330,36 @@ namespace LaMulana2Archipelago.Managers
         }
 
         /// <summary>
+        /// World positions in <paramref name="field"/> that lead into NPC room
+        /// <paramref name="roomId"/> this seed: door spots targeting it (or its own
+        /// vanilla door when unshuffled) plus gates ChangeEntrances turned into it.
+        /// Gate rooms are only known once ChangeEntrances has run for the scene.
+        /// </summary>
+        public static List<Vector3> GetRoomEntrances(string roomId, string field)
+        {
+            var result = new List<Vector3>();
+            string roomTarget = RoomPrefix + roomId;
+
+            foreach (NpcDoorDB.Door door in NpcDoorDB.Doors.Values)
+            {
+                if (door.Field != field) continue;
+                bool leads = Enabled && _doorTargets.TryGetValue(door.Id, out string target)
+                    ? target == roomTarget
+                    : door.Room == roomId;
+                if (leads)
+                    result.Add(new Vector3(door.X, door.Y, 0f));
+            }
+
+            if (Enabled)
+            {
+                foreach (var pending in _pendingGateRooms)
+                    if (pending.Key == roomId)
+                        result.Add(pending.Value.Position);
+            }
+            return result;
+        }
+
+        /// <summary>
         /// Called from ChangeEntrances for a gate whose target is a door spot or a room.
         /// <paramref name="openCondition"/> is the gate's (rewritten) open condition, or null.
         /// <paramref name="field"/> is the scene the gate stands in.

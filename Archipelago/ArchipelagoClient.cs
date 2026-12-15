@@ -627,7 +627,15 @@ namespace LaMulana2Archipelago.Archipelago
             // NPC door shuffle needs every NPC's door/portrait/chip; harvest them in
             // the background on the title (once per process).
             bool npcEntrances = ServerData.GetSlotBool("npc_entrances", false);
-            Managers.NpcDoorHarvester.RequestIfNeeded(npcEntrances);
+            // Some starts need art from another field: GotD's Wedjat seals (drawn on
+            // Aten-Ra's door) and, for the Eternal Prison, BTK's shop gate (no shop there).
+            var startArea = (LaMulana2RandomizerShared.AreaID)ServerData.GetSlotInt("starting_area", 0);
+            var harvestExtra = new System.Collections.Generic.List<string>();
+            if (startArea == LaMulana2RandomizerShared.AreaID.GotD)
+                harvestExtra.Add(Managers.NpcDoorHarvester.WedjatSealField);
+            if (startArea == LaMulana2RandomizerShared.AreaID.EPG || startArea == LaMulana2RandomizerShared.AreaID.EPDHel)
+                harvestExtra.Add(Managers.EternalPrisonStart.ShopTemplateField);
+            Managers.NpcDoorHarvester.RequestIfNeeded(npcEntrances, harvestExtra.ToArray());
             // Flash tablet rooms need the hidden-messages combo wherever they land.
             Patches.SecretMessagesAlwaysOnPatch.Enabled = npcEntrances;
 

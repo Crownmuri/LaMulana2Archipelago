@@ -307,11 +307,15 @@ namespace LaMulana2Archipelago.Managers
                 AreaID.ITLeft => "field04",
                 AreaID.DFMain => "field05",
                 AreaID.SotFGGrail => "field06",
+                AreaID.GotD => "field07",
                 AreaID.TSLeft => "field08",
+                AreaID.HL => "field09",
                 AreaID.ValhallaMain => "field10",
                 AreaID.DSLMMain => "field11",
                 AreaID.ACTablet => "field12",
                 AreaID.HoMTop => "field13",
+                AreaID.EPG => "field14",
+                AreaID.EPDHel => "field15",
                 _ => string.Empty,
             };
         }
@@ -1584,6 +1588,11 @@ namespace LaMulana2Archipelago.Managers
 
         private void FieldSpecificChanges(string fieldName)
         {
+            // GotD start: the Wedjat seals follow Aten-Ra A's room wherever it is.
+            // After ChangeEntrances, which registers NPC rooms placed on gates.
+            if (startingArea == AreaID.GotD)
+                GateOfTheDeadStart.ApplySeals(fieldName, sys);
+
             if (fieldName == "field01-2")
             {
                 foreach (ItemPotScript pot in FindObjectsOfType<ItemPotScript>())
@@ -1603,6 +1612,16 @@ namespace LaMulana2Archipelago.Managers
                     else if (shopGate.name == "ShopGate (2)")
                         shopGate.gameObject.SetActive(false);
                 }
+            }
+            else if (fieldName == "field07")
+            {
+                if (startingArea == AreaID.GotD)
+                    GateOfTheDeadStart.ApplyGotdScene();
+            }
+            else if (fieldName == "field09")
+            {
+                if (startingArea == AreaID.HL)
+                    HeavensLabyrinthStart.ApplyScene(sys);
             }
             else if (fieldName == "field10")
             {
@@ -2424,6 +2443,7 @@ namespace LaMulana2Archipelago.Managers
             else if (fieldName == "field03") { anchorName = "PlayerStart f03Up"; anchorPos = new Vector3(488, 756, 0); }
             else if (fieldName == "field04") { anchorName = "PlayerStart f04Up3"; anchorPos = new Vector3(840, 640, 0); }
             else if (fieldName == "field08") { anchorName = "PlayerStart f08Neck"; anchorPos = new Vector3(910, 170, 0); }
+            else if (fieldName == "field09") { anchorName = HeavensLabyrinthStart.AnchorName; anchorPos = HeavensLabyrinthStart.AnchorPosition; }
 
             if (anchorName != null)
             {
@@ -2538,31 +2558,48 @@ namespace LaMulana2Archipelago.Managers
             StartInfo startInfo = StartDB.GetStartInfo(startingArea);
             if (startInfo == null) return;
 
-            foreach (ShopGateScript shopGate in FindObjectsOfType<ShopGateScript>())
+            // Template: this field's own ShopGate. The Eternal Prison has none, so
+            // those starts use BTK's harvested gate (field04, already f04-1e).
+            ShopGateScript template = null;
+            foreach (ShopGateScript g in FindObjectsOfType<ShopGateScript>())
             {
-                if (shopGate.name == "ShopGate")
-                {
-                    Vector3 shopPosition = tabletPosition + startInfo.ShopOffset;
-                    shopPosition.z = 0;
-                    GameObject shop = Instantiate(shopGate.gameObject, shopPosition, Quaternion.identity, shopGate.transform.parent);
-                    shop.name = "Start Shop";
-                    shop.SetActive(true);
-                    ShopGateScript gateScript = shop.GetComponent<ShopGateScript>();
-                    gateScript.sheetName = "f04-1e";
-                    gateScript.shdowtask = null;
-
-                    GameObject shopVisual = new GameObject("Start Shop Entrance");
-                    shopVisual.transform.position = new Vector3(shopPosition.x - 10, shopPosition.y, 1);
-                    shopVisual.transform.localScale = new Vector3(5, 7, 1);
-                    shopVisual.SetActive(true);
-                    SpriteRenderer spriteRenderer = shopVisual.AddComponent<SpriteRenderer>();
-                    spriteRenderer.sprite = Sprite.Create(Texture2D.whiteTexture,
-                        new Rect(0, 0, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height),
-                        new Vector2(0, 0), 1);
-                    spriteRenderer.color = Color.white;
-                    break;
-                }
+                if (g.name == "ShopGate") { template = g; break; }
             }
+            if (template == null && (startingArea == AreaID.EPG || startingArea == AreaID.EPDHel))
+            {
+                template = EternalPrisonStart.GetShopTemplate();
+                if (template == null)
+                    Plugin.Log.LogWarning("[SceneRando] BTK shop gate not harvested yet; no start shop in the Prison this load.");
+            }
+
+            if (template == null) return;
+
+            Vector3 shopPosition = tabletPosition + startInfo.ShopOffset;
+            shopPosition.z = 0;
+            // FindObjectsOfType only returns active objects, so an inactive template is
+            // the harvested one, parked under the dormant harvest holder: make it a
+            // scene root rather than a sibling.
+            bool harvested = !template.gameObject.activeInHierarchy;
+            GameObject shop = harvested
+                ? Instantiate(template.gameObject, shopPosition, Quaternion.identity)
+                : Instantiate(template.gameObject, shopPosition, Quaternion.identity, template.transform.parent);
+            shop.name = "Start Shop";
+            shop.SetActive(true);
+            ShopGateScript gateScript = shop.GetComponent<ShopGateScript>();
+            gateScript.sheetName = "f04-1e";
+            gateScript.shdowtask = null;
+            if (harvested)
+                gateScript.fieldEventMode = false;
+
+            GameObject shopVisual = new GameObject("Start Shop Entrance");
+            shopVisual.transform.position = new Vector3(shopPosition.x - 10, shopPosition.y, 1);
+            shopVisual.transform.localScale = new Vector3(5, 7, 1);
+            shopVisual.SetActive(true);
+            SpriteRenderer spriteRenderer = shopVisual.AddComponent<SpriteRenderer>();
+            spriteRenderer.sprite = Sprite.Create(Texture2D.whiteTexture,
+                new Rect(0, 0, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height),
+                new Vector2(0, 0), 1);
+            spriteRenderer.color = Color.white;
         }
         // ================================================================
         // Shop & Dialogue Database Rewrites (one-time after connection)
@@ -2959,6 +2996,10 @@ namespace LaMulana2Archipelago.Managers
             // Osiris' item
             talkDataBase.cellData[78][7][1][0] = ChangeTalkStringAndFlagCheck(LocationID.OsirisItem,
                 "[@iff,{0},{1},&gt;,{2},f15-3,2nd]\n{3}[@anim,talk,1]\n[@p,lastC]");
+
+            // GotD start: Aten-Ra / Amen read the pedestal count, not the (pre-opened) Wedjat gate.
+            if (startingArea == AreaID.GotD)
+                GateOfTheDeadStart.RewriteTalkScripts(talkDataBase);
         }
 
         // ================================================================

@@ -172,11 +172,21 @@ namespace LaMulana2Archipelago.Patches
                     __instance.setFlagData(10, 27, 1);
                     __instance.setFlagData(10, 87, 1);
                     break;
+                case AreaID.GotD:
+                    __instance.setFlagData(0, 19, 1);
+                    GateOfTheDeadStart.ApplyNewGameFlags(__instance);
+                    break;
                 case AreaID.TSLeft:
                     __instance.setFlagData(0, 20, 1);
                     __instance.setFlagData(12, 38, 1);
                     __instance.setFlagData(12, 45, 1);
                     __instance.setFlagData(12, 50, 1);
+                    break;
+                case AreaID.HL:
+                    __instance.setFlagData(0, 21, 1);
+                    // The C-1 high right water and the D-3 side walls are scene
+                    // edits, applied on every field09 load (HeavensLabyrinthStart.ApplyScene).
+                    HeavensLabyrinthStart.ApplyNewGameFlags(__instance);
                     break;
                 case AreaID.ValhallaMain:
                     __instance.setFlagData(0, 26, 1);
@@ -191,6 +201,12 @@ namespace LaMulana2Archipelago.Patches
                     __instance.setFlagData(0, 30, 1);
                     __instance.setFlagData(17, 2, 1);
                     __instance.setFlagData(17, 62, 1);
+                    break;
+                case AreaID.EPG:
+                    __instance.setFlagData(0, 22, 1);
+                    break;
+                case AreaID.EPDHel:
+                    __instance.setFlagData(0, 23, 1);
                     break;
             }
 

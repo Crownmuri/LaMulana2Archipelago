@@ -29,8 +29,15 @@ namespace LaMulana2Archipelago.Managers
         // Keyed by field name: the fairy guild's one-time "fairy appears" event star
         // (eventMode FairyStarScript gated on the guild's purchase flag (3,40..42)).
         public static readonly Dictionary<string, FairyStarScript> FairyEventStars = new Dictionary<string, FairyStarScript>();
+        // GotD Wedjat gate seal quads (F4/gatecloseN/gateclose mesh children), index k-1.
+        // A Gate of the Dead start draws them on Aten-Ra's door (GateOfTheDeadStart).
+        public static readonly GameObject[] WedjatSeals = new GameObject[4];
 
-        public static bool IsDone => _doneFields.Count == Fields.Length;
+        // Fields this process still has to harvest: all NPC fields for npc_entrances,
+        // plus any single fields a starting area needs (see RequestIfNeeded).
+        private static readonly HashSet<string> _wantedFields = new HashSet<string>();
+
+        public static bool IsDone => _doneFields.IsSupersetOf(_wantedFields);
 
         /// <summary>True while a harvest scene is being loaded/held additively.</summary>
         public static bool Busy { get; private set; }
@@ -41,7 +48,11 @@ namespace LaMulana2Archipelago.Managers
             get
             {
                 if (_instance == null) return null;
-                int pct = _doneFields.Count * 100 / Fields.Length;
+                int wanted = System.Math.Max(1, _wantedFields.Count);
+                int done = 0;
+                foreach (string f in _wantedFields)
+                    if (_doneFields.Contains(f)) done++;
+                int pct = done * 100 / wanted;
                 return $"Initializing NPC doors... {pct}%";
             }
         }
@@ -61,9 +72,16 @@ namespace LaMulana2Archipelago.Managers
         private bool _pendingCaptured;
 
         /// <summary>Starts (or resumes) the harvest if the seed needs it. Call from the title.</summary>
-        public static void RequestIfNeeded(bool npcEntrances)
+        /// <param name="extraFields">Fields some other feature needs captured even
+        /// without npc_entrances (GotD start: field07 seals; Prison starts: field04 BTK shop).</param>
+        public static void RequestIfNeeded(bool npcEntrances, params string[] extraFields)
         {
-            if (!npcEntrances || IsDone || _instance != null)
+            if (npcEntrances)
+                _wantedFields.UnionWith(Fields);
+            if (extraFields != null)
+                _wantedFields.UnionWith(extraFields);
+
+            if (_wantedFields.Count == 0 || IsDone || _instance != null)
                 return;
 
             GameObject go = new GameObject("AP_NpcDoorHarvester");
@@ -87,7 +105,7 @@ namespace LaMulana2Archipelago.Managers
 
             foreach (string field in Fields)
             {
-                if (_doneFields.Contains(field))
+                if (_doneFields.Contains(field) || !_wantedFields.Contains(field))
                     continue;
                 if (!OnTitle())
                     break;
@@ -123,7 +141,7 @@ namespace LaMulana2Archipelago.Managers
             }
 
             Plugin.Log.LogInfo($"[NpcHarvest] {(IsDone ? "Complete" : "Paused")}: " +
-                $"{_doneFields.Count}/{Fields.Length} fields, {Gates.Count} doors, {Chips.Count} chips");
+                $"{_doneFields.Count}/{_wantedFields.Count} fields, {Gates.Count} doors, {Chips.Count} chips");
             _instance = null;
             Destroy(gameObject);
         }
@@ -167,6 +185,9 @@ namespace LaMulana2Archipelago.Managers
                 }
             }
 
+            if (scene.name == WedjatSealField)
+                CaptureWedjatSeals(scene);
+
             foreach (GameObject root in scene.GetRootGameObjects())
                 root.SetActive(false);
 
@@ -196,6 +217,30 @@ namespace LaMulana2Archipelago.Managers
                     if (b != null && b.seet_no1 == 3 && b.flag_no1 >= 39 && b.flag_no1 <= 42) return true;
             }
             return false;
+        }
+
+        public const string WedjatSealField = "field07";
+
+        // Only the mesh child is kept: the gatecloseN parent is an AnimatorController
+        // task on (11,36+k), which has no business ticking in another field.
+        private static void CaptureWedjatSeals(Scene scene)
+        {
+            int found = 0;
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                Transform room = root.transform.Find("MainScrollLayer/Move Objects/F4");
+                if (room == null) continue;
+                for (int k = 1; k <= 4; k++)
+                {
+                    if (WedjatSeals[k - 1] != null) { found++; continue; }
+                    Transform quad = room.Find($"gateclose{k}/gateclose");
+                    if (quad == null) continue;
+                    WedjatSeals[k - 1] = Clone(quad.gameObject);
+                    WedjatSeals[k - 1].name = $"gateclose{k}";
+                    found++;
+                }
+            }
+            Plugin.Log.LogInfo($"[NpcHarvest] field07: {found}/4 Wedjat seals");
         }
 
         private static GameObject Clone(GameObject source)

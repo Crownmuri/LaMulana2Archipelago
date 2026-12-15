@@ -2,6 +2,7 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
 using LaMulana2RandomizerShared;
+using LaMulana2Archipelago.Managers;
 
 namespace LM2RandomiserMod
 {
@@ -22,11 +23,15 @@ namespace LM2RandomiserMod
             { AreaID.ITLeft,        new StartInfo(4,  "PlayerStart f04Holy",  new Vector3(-30, -10, 0))},
             { AreaID.DFMain,        new StartInfo(5,  "PlayerStart f05Holy",  new Vector3( 30, -10, 0))},
             { AreaID.SotFGGrail,    new StartInfo(6,  "PlayerStart f06Holy",  new Vector3( 30, -10, 0))},
+            { AreaID.GotD,          new StartInfo(7,  "PlayerStart f07Holy",  new Vector3(-60, -10, 0))},
             { AreaID.TSLeft,        new StartInfo(8,  "PlayerStart f08Holy",  new Vector3( 30, -10, 0))},
+            { AreaID.HL,            new StartInfo(9,  HeavensLabyrinthStart.AnchorName, new Vector3(-30, -10, 0))},
             { AreaID.ValhallaMain,  new StartInfo(10, "PlayerStart f10RHoly", new Vector3( 30, -10, 0))},
             { AreaID.DSLMMain,      new StartInfo(11, "PlayerStart f11RHoly", new Vector3( 90, -10, 0))},
             { AreaID.ACTablet,      new StartInfo(12, "PlayerStart f12RHoly", new Vector3(-80, -10, 0))},
             { AreaID.HoMTop,        new StartInfo(13, "PlayerStart f13RHoly", new Vector3( 30, -10, 0))},
+            { AreaID.EPG,           new StartInfo(14, "PlayerStart f14RHoly", new Vector3( 30, -10, 0))},
+            { AreaID.EPDHel,        new StartInfo(15, "PlayerStart f15RHoly", new Vector3(-30, -10, 0))},
         };
     }
 
