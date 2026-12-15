@@ -328,6 +328,11 @@ namespace LaMulana2Archipelago
             if (!apActive && !creditsCommitted)
                 return;
 
+            // Mini-boss kills / fairy unlocks → tracker (datastorage + UAT).
+            // Flag-polled, so it needs no gameplay-safe window.
+            if (apActive && !onTitle)
+                Managers.EventFlagTracker.Tick(_cachedSys);
+
             if (apActive && Patches.GuardianSpecificAnkhPatch.SlotRefresh)
             {
                 Patches.GuardianSpecificAnkhPatch.SlotRefresh = false;
@@ -976,6 +981,9 @@ namespace LaMulana2Archipelago
             // datastorage so PopTracker picks up the value after save loads
             // and reconnects, where setFlagData isn't replayed by the engine.
             Managers.DissonanceTracker.NotifySceneLoaded();
+
+            // Mini-boss kills and fairy unlocks restored from the save.
+            Managers.EventFlagTracker.NotifySceneLoaded(scene.name);
             Managers.HarpShopPriceTracker.NotifySceneLoaded();
 
             // Journal counter recovery: papers held from a prior session are
@@ -1005,6 +1013,9 @@ namespace LaMulana2Archipelago
             // NPC door shuffle: Voluspa's Kujata-ankh talk is unlocked by two
             // Annwfn room watchers; apply them from anywhere.
             Managers.VoluspaStorySync.NotifySceneLoaded();
+
+            // Tracker auto-tab: tell PopTracker which field the player entered.
+            Managers.CurrentFieldReporter.NotifySceneLoaded(scene.name);
 
             // Post-Ragnarok altar: vanilla only flips (7,93) from a watcher that
             // lives in Immortal Battlefield. Do it on any scene load once Heimdall

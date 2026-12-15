@@ -28,10 +28,15 @@ namespace LaMulana2Archipelago.UAT
     ///   items            array   game ItemIDs held, repeated per copy
     ///   locations        array   game LocationIDs checked
     ///   guardian_kills   array   LocationID enum names, e.g. "Fafnir"
+    ///                            also mini-bosses and fairies ("Nidhogg",
+    ///                            "KeyFairy"; EventFlagTracker)
     ///   entrances_visited object ExitID (string key) -> ExitID: shuffled exits
     ///                            the player walked through, directed (taken ->
     ///                            arrived at); the tracker does the coupling
     ///   dissonance_count number  cumulative natural dissonances
+    ///   current_field    string  scene name of the field the player is in
+    ///                            ("field03", "fieldL00", ...); boss arenas
+    ///                            are not reported
     ///   shop_items       object  LocationID (string key) -> ItemID
     ///
     /// IDs are GAME ids here (the LocationID/ItemID enums, what seed.lm2r
@@ -303,6 +308,22 @@ namespace LaMulana2Archipelago.UAT
                 Vars["dissonance_count"] = count;
             }
             BroadcastVars("dissonance_count");
+        }
+
+        /// <summary>
+        /// Field the player is in (CurrentFieldReporter). Offline twin of the
+        /// lamulana2_current_field_{team}_{slot} datastorage key, same string.
+        /// </summary>
+        public static void SetCurrentField(string sceneName)
+        {
+            if (!Socket.Running) return;
+            lock (StateLock)
+            {
+                var current = Vars.ContainsKey("current_field") ? Vars["current_field"] : null;
+                if (current != null && (string)current == sceneName) return;
+                Vars["current_field"] = sceneName;
+            }
+            BroadcastVars("current_field");
         }
 
         // ============================================================

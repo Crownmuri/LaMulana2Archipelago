@@ -595,6 +595,7 @@ namespace LaMulana2Archipelago.Managers
             ItemGrantStateGuard.PostTalkGraceUntil = 0f;
             BossKillTracker.Reset();
             DissonanceTracker.Reset();
+            EventFlagTracker.Reset();
             HarpShopPriceTracker.Reset();
             DlcBossGoalTracker.Reset();
             GlossaryGoalTracker.Reset();

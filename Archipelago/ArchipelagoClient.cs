@@ -1048,6 +1048,11 @@ namespace LaMulana2Archipelago.Archipelago
 
                 FlushUnsentChecks();
                 FlushPendingEntrances(reattachSameSeed);
+                // Mini-boss kills / fairy unlocks are re-derived from flags;
+                // forget what the previous session was sent so they go out again.
+                Managers.EventFlagTracker.OnSessionAttached();
+                if (Managers.CurrentFieldReporter.Current != null)
+                    RecordCurrentField(Managers.CurrentFieldReporter.Current);
 
                 SetPhase(ConnectionPhase.Scouting);
                 Patches.ShopDialogPatch.Reapply();
@@ -1346,10 +1351,15 @@ namespace LaMulana2Archipelago.Archipelago
         ///
         /// Key format: lamulana2_kill_{LocationID enum name}_{team}_{slot}
         /// Value: 1 (idempotent set)
+        ///
+        /// Also carries mini-boss kills and fairy unlocks (EventFlagTracker),
+        /// which are event-only in the AP world for the same reason.
+        /// Returns false when nothing was sent (not connected, or the write
+        /// threw), so callers can retry after the next session attach.
         /// </summary>
-        public void RecordBossKill(LocationID guardian)
+        public bool RecordBossKill(LocationID guardian)
         {
-            if (!Authenticated || session == null) return;
+            if (!Authenticated || session == null) return false;
 
             try
             {
@@ -1377,10 +1387,12 @@ namespace LaMulana2Archipelago.Archipelago
 
                 session.Socket.SendPacketAsync(packet);
                 Plugin.Log.LogInfo($"[AP] Datastorage Set sent: {key} = 1");
+                return true;
             }
             catch (Exception ex)
             {
                 Plugin.Log.LogWarning($"[AP] Datastorage write failed for {guardian}: {ex.Message}");
+                return false;
             }
         }
 
@@ -1497,6 +1509,43 @@ namespace LaMulana2Archipelago.Archipelago
             catch (Exception ex)
             {
                 Plugin.Log.LogWarning($"[AP] Entrance datastorage write failed: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Mirror the field the player is in to AP datastorage so PopTracker can
+        /// switch to that area's map tab (CurrentFieldReporter).
+        ///
+        /// Key format: lamulana2_current_field_{team}_{slot}
+        /// Value: Unity scene name of the field, e.g. "field03".
+        /// </summary>
+        public void RecordCurrentField(string sceneName)
+        {
+            if (OfflineMode || !Authenticated || session == null) return;
+
+            try
+            {
+                var conn = session.ConnectionInfo;
+                string key = $"lamulana2_current_field_{conn.Team}_{conn.Slot}";
+                session.Socket.SendPacketAsync(new SetPacket
+                {
+                    Key = key,
+                    DefaultValue = JToken.FromObject(""),
+                    WantReply = false,
+                    Operations = new[]
+                    {
+                        new OperationSpecification
+                        {
+                            OperationType = OperationType.Replace,
+                            Value = JToken.FromObject(sceneName)
+                        }
+                    }
+                });
+                Plugin.Log.LogInfo($"[AP] Datastorage Set sent: {key} = {sceneName}");
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning($"[AP] Current-field datastorage write failed: {ex.Message}");
             }
         }
 
