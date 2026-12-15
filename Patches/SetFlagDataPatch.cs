@@ -214,6 +214,9 @@ namespace LaMulana2Archipelago.Patches
             // Filters internally to the seal flag.
             RebirthSigilFlagSync.OnNumericFlagWrite(__instance, seet_no, flag_no);
 
+            // NPC door shuffle: Frey/Voluspa talk writes → Voluspa's ankh-talk state.
+            VoluspaStorySync.OnNumericFlagWrite(__instance, seet_no, flag_no);
+
             // Annwfn DLC ladder (25,0) armed by the Heimdall kill → spawn the
             // Ixtab rematch (25,2)=1. Filters internally to the ladder flag.
             IxtabRespawnSync.OnNumericFlagWrite(__instance, seet_no, flag_no);
@@ -356,6 +359,7 @@ namespace LaMulana2Archipelago.Patches
             Plugin.Log.LogDebug($"[ADDFLAG] sheet={seet_no1} flag={flag_no1} {cul} {value} -> {now}");
 
             RebirthSigilFlagSync.OnNumericFlagWrite(__instance, seet_no1, flag_no1);
+            VoluspaStorySync.OnNumericFlagWrite(__instance, seet_no1, flag_no1);
 
             // FlagWatcherScript action flags reach the flag system through
             // setEffectFlag → addFlag, so field02's "Ex_ladder" write of

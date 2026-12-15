@@ -587,6 +587,12 @@ namespace LaMulana2Archipelago
             }
         }
 
+        private static string WithHarvestStatus(string status)
+        {
+            string harvest = Managers.NpcDoorHarvester.StatusText;
+            return harvest == null ? status : status + " - " + harvest;
+        }
+
         private void OnGUI()
         {
             if (guiFont == null)
@@ -630,7 +636,7 @@ namespace LaMulana2Archipelago
 
             if (ArchipelagoClient.Authenticated)
             {
-                GUI.Label(new Rect(150, 522, 400, 20), "Status: Connected", guiStyle); // APDisplayInfo + " Status: Connected"
+                GUI.Label(new Rect(150, 522, 640, 20), WithHarvestStatus("Status: Connected"), guiStyle); // APDisplayInfo + " Status: Connected"
                 Rect disconnectRect = new Rect(16, 510, 125, 20);
 
                 if (GUI.Button(disconnectRect, "Disconnect"))
@@ -699,7 +705,7 @@ namespace LaMulana2Archipelago
             }
             else if (ArchipelagoClient.OfflineMode)
             {
-                GUI.Label(new Rect(150, 522, 400, 20), "Status: Offline Mode (seed.lm2r)", guiStyle);
+                GUI.Label(new Rect(150, 522, 640, 20), WithHarvestStatus("Status: Offline Mode (seed.lm2r)"), guiStyle);
 
                 DrawOfflineToggles();
 
@@ -925,6 +931,10 @@ namespace LaMulana2Archipelago
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
+            // NPC door harvest loads fields additively on the title and freezes them
+            // at once; none of the per-scene gameplay bookkeeping below applies.
+            if (mode == LoadSceneMode.Additive && Managers.NpcDoorHarvester.Busy)
+                return;
 
             onTitle = scene.name.Equals("title");
 
@@ -991,6 +1001,10 @@ namespace LaMulana2Archipelago
             // watchers on the screen past the exit write 2. A randomized exit
             // skips that screen, so commit it here or the boss respawns.
             Managers.MinibossStateCommitSync.NotifySceneLoaded();
+
+            // NPC door shuffle: Voluspa's Kujata-ankh talk is unlocked by two
+            // Annwfn room watchers; apply them from anywhere.
+            Managers.VoluspaStorySync.NotifySceneLoaded();
 
             // Post-Ragnarok altar: vanilla only flips (7,93) from a watcher that
             // lives in Immortal Battlefield. Do it on any scene load once Heimdall

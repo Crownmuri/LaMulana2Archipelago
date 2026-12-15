@@ -525,6 +525,8 @@ namespace LaMulana2Archipelago.Archipelago
             Patches.SeihaiGetNowFieldPointPatch.Enabled = false;
 
             Patches.GuardianSpecificAnkhPatch.GuardianSpecificAnkhsEnabled = false;
+            Patches.SecretMessagesAlwaysOnPatch.Enabled = false;
+            Managers.NpcDoorManager.Reset();
 
             // Revert the rewrites that outlive a scene: the shop/talk moji script
             // databases (L2System field initialisers, so process-lifetime) and the
@@ -621,6 +623,13 @@ namespace LaMulana2Archipelago.Archipelago
                 SceneRandomizer.Instance.LoadFromSlotData(slotData, ServerData);
             }
             Plugin.Log.LogInfo($"[AP] Standalone mode = {standaloneMode}");
+
+            // NPC door shuffle needs every NPC's door/portrait/chip; harvest them in
+            // the background on the title (once per process).
+            bool npcEntrances = ServerData.GetSlotBool("npc_entrances", false);
+            Managers.NpcDoorHarvester.RequestIfNeeded(npcEntrances);
+            // Flash tablet rooms need the hidden-messages combo wherever they land.
+            Patches.SecretMessagesAlwaysOnPatch.Enabled = npcEntrances;
 
             // YAML defaults for the unchecked-pot / unchecked-glossary indicators
             // (title-screen Pot Hints / Glossary Hints can still flip them).
@@ -1420,6 +1429,41 @@ namespace LaMulana2Archipelago.Archipelago
 
             SendEntrances(pending);
             Plugin.Log.LogInfo($"[AP] Re-sent {pending.Count} entrance(s) walked while disconnected.");
+        }
+
+        /// <summary>
+        /// NPC door shuffle: records one walked door/gate edge for the tracker.
+        /// Key lamulana2_npc_doors_{team}_{slot} = {"&lt;source&gt;": "&lt;target&gt;"}, the same
+        /// string tokens as slot_data npc_door_map (door ID / ExitID name / "room:&lt;ID&gt;").
+        /// Returns false when it couldn't be sent (offline / not connected).
+        /// </summary>
+        public bool RecordNpcDoorVisit(string from, string to)
+        {
+            if (OfflineMode || !Authenticated || session == null)
+                return false;
+            try
+            {
+                var conn = session.ConnectionInfo;
+                string key = $"lamulana2_npc_doors_{conn.Team}_{conn.Slot}";
+                var value = new JObject { [from] = to };
+                session.Socket.SendPacketAsync(new SetPacket
+                {
+                    Key = key,
+                    DefaultValue = new JObject(),
+                    WantReply = false,
+                    Operations = new[]
+                    {
+                        new OperationSpecification { OperationType = OperationType.Update, Value = value }
+                    }
+                });
+                Plugin.Log.LogInfo($"[AP] Datastorage update sent: {key} += {value.ToString(Newtonsoft.Json.Formatting.None)}");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning($"[AP] NPC door datastorage write failed: {ex.Message}");
+                return false;
+            }
         }
 
         private void SendEntrances(Dictionary<int, int> entrances)

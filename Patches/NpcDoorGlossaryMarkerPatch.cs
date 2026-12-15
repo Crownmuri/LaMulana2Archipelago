@@ -93,6 +93,14 @@ namespace LaMulana2Archipelago.Patches
                 return;
             }
 
+            // NPC door shuffle: an unvisited shuffled door must not reveal that it
+            // holds an NPC, so the logo waits until the door has been entered.
+            if (NpcDoorManager.IsUnvisitedMysteryAt(_gate.transform.position))
+            {
+                SetShown(false);
+                return;
+            }
+
             if (_locations == null)
                 Pair();
             if (_locations.Count == 0)

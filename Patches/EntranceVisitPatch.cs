@@ -30,6 +30,7 @@ namespace LaMulana2Archipelago.Patches
         {
             if (__state != 3 || Sta(__instance) != 0) return;
             SceneRandomizer.Instance?.OnGateTransitionFired(__instance);
+            NpcDoorManager.OnGateFired(__instance);
         }
     }
 }

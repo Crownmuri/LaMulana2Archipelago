@@ -243,6 +243,9 @@ namespace LaMulana2Archipelago.Managers
                 }
             }
 
+            // NPC door shuffle: npc_door_map. Gate->gate entries land in exitToExitMap.
+            NpcDoorManager.Load(slotData, serverData, exitToExitMap);
+
             // Soul gate pairs
             if (slotData.TryGetValue("soul_gate_pairs", out object rawSG) && rawSG is JArray sgArr)
             {
@@ -365,6 +368,7 @@ namespace LaMulana2Archipelago.Managers
                 DissonanceChests(scene.name);
                 FieldSpecificChanges(scene.name);
                 ObjectChanges();
+                NpcDoorManager.ApplyScene(scene.name, sys);
                 StartCoroutine(DeactivateObjects(objectsToDeactivate));
             }
             catch (Exception ex)
@@ -1741,6 +1745,38 @@ namespace LaMulana2Archipelago.Managers
             }
         }
 
+        /// <summary>
+        /// The Endless Corridor Freyja's door condition: present until the item placed at
+        /// Freyas Item has been received (vanilla gates her on story progress (3,30)&lt;80).
+        /// Used for her vanilla door (fieldL08) and for her NPC-door-shuffle room.
+        /// Null when the placed item has no flag.
+        /// </summary>
+        public L2FlagBoxParent[] FreyasItemOfferCondition()
+        {
+            ItemID itemID = GetItemIDForLocation(LocationID.FreyasItem);
+            ItemInfo itemInfo = ItemDB.GetItemInfo(itemID);
+            if (itemInfo == null)
+                return null;
+            return new L2FlagBoxParent[]
+            {
+                new L2FlagBoxParent
+                {
+                    BOX = new L2FlagBox[]
+                    {
+                        new L2FlagBox
+                        {
+                            seet_no1 = itemInfo.ItemSheet,
+                            flag_no1 = itemInfo.ItemFlag,
+                            comp = COMPARISON.Less,
+                            seet_no2 = -1,
+                            flag_no2 = itemID == ItemID.MobileSuperx3P ? 2 : 1,
+                            logic = LOGIC.AND,
+                        }
+                    }
+                }
+            };
+        }
+
         private void CorridorSealerFlagWatcher(Vector3 position)
         {
             GameObject obj = new GameObject("CorridorSealerFlagWatcher");
@@ -1998,6 +2034,14 @@ namespace LaMulana2Archipelago.Managers
                 ExitID exitID = GetExitIDFromAnchorName(gate.AnchorName, field);
                 if (exitID == ExitID.None) continue;
 
+                // NPC door shuffle: gate leads to a door spot or into an NPC room.
+                if (NpcDoorManager.TryGetExitTarget(exitID, out string npcTarget))
+                {
+                    L2FlagBoxParent[] openCondition = ApplyYugGateOpenFlags(gate, exitID, yugGates);
+                    NpcDoorManager.HandleGateSource(gate, exitID, npcTarget, openCondition, field);
+                    continue;
+                }
+
                 if (exitToExitMap.TryGetValue(exitID, out ExitID destinationID))
                 {
                     ExitInfo destinationInfo = ExitDB.GetExitInfo(destinationID);
@@ -2015,47 +2059,7 @@ namespace LaMulana2Archipelago.Managers
                     // Regular (Yug) gates — update door visuals and shadow task flags
                     if (exitID >= ExitID.f00GateY0 && exitID <= ExitID.fL11GateN)
                     {
-                        L2FlagBoxParent[] boxParents = new L2FlagBoxParent[] { new L2FlagBoxParent() };
-                        List<L2FlagBox> flagBoxes = new List<L2FlagBox>();
-
-                        // Find the nearby YugGateDoor animator for this gate
-                        AnimatorController gateDoor = null;
-                        foreach (var door in yugGates)
-                        {
-                            Vector3 position = gate.transform.position;
-                            if (position.x - 30 < door.transform.position.x && position.x + 30 > door.transform.position.x &&
-                                position.y - 30 < door.transform.position.y && position.y + 30 > door.transform.position.y)
-                            {
-                                gateDoor = door;
-                                break;
-                            }
-                        }
-
-                        flagBoxes.Add(new L2FlagBox()
-                        {
-                            seet_no1 = exitInfo.SheetNo,
-                            flag_no1 = exitInfo.FlagNo,
-                            seet_no2 = -1,
-                            flag_no2 = exitInfo.SheetNo == 0 ? -1 : 0,
-                            logic = LOGIC.AND,
-                            comp = COMPARISON.Greater
-                        });
-
-                        if (exitID == ExitID.f07GateP0)
-                        {
-                            flagBoxes.Add(new L2FlagBox()
-                            {
-                                seet_no1 = 11, flag_no1 = 24, seet_no2 = -1, flag_no2 = 0,
-                                logic = LOGIC.AND, comp = COMPARISON.Equal
-                            });
-                        }
-
-                        boxParents[0].BOX = flagBoxes.ToArray();
-                        if (gate.shdowtask != null)
-                            gate.shdowtask.startflag = boxParents;
-
-                        if (gateDoor != null)
-                            gateDoor.CheckFlags = boxParents;
+                        ApplyYugGateOpenFlags(gate, exitID, yugGates);
                     }
                     // Soul gates — instantiate the correct soul gate/soul prefabs
                     else if (exitID >= ExitID.f00GateN1 && exitID <= ExitID.f14GateN6)
@@ -2134,10 +2138,6 @@ namespace LaMulana2Archipelago.Managers
                         gateFlags.Add(new L2FlagBoxEnd() { seet_no1 = 5, flag_no1 = 73, data = 2, calcu = CALCU.EQR });
                         gateFlags.Add(new L2FlagBoxEnd() { seet_no1 = 5, flag_no1 = 22, data = 1, calcu = CALCU.EQR });
                     }
-                    else if (destinationID == ExitID.f14GateN6)
-                    {
-                        gateFlags.Add(new L2FlagBoxEnd() { seet_no1 = 18, flag_no1 = 0, data = 1, calcu = CALCU.EQR });
-                    }
 
                     if (gateFlags.Count > 0)
                     {
@@ -2145,6 +2145,9 @@ namespace LaMulana2Archipelago.Managers
                             gateFlags.AddRange(gate.gateFlags.ToList());
                         gate.gateFlags = gateFlags.ToArray();
                     }
+
+                    // f14GateN6 (EPG soul gate): grail seal, as on the vanilla soul gate.
+                    AddPrisonEntryFlag(gate, field, destinationInfo.FieldNo);
 
                     // fLGate destination — create corridor sealer FlagWatcher
                     if (destinationID == ExitID.fLGate)
@@ -2210,6 +2213,88 @@ namespace LaMulana2Archipelago.Managers
         }
 
         /// <summary>
+        /// Vanilla entries into the Eternal Prison write (18,0) "gateRoot" = 1. These are the
+        /// f04 soul gate into EPG ("PlayerStart f14GateN") and the corridor gate into EPD
+        /// ("PlayerStart f15GateB"). EternalPrisonEquipSealScript (EPG and EPD) watches that
+        /// counter and applies one of its 7 seals per step. Step 0 locks the Holy Grail,
+        /// and each Hell Gate adds 1 after that.
+        /// Shuffled transitions that land in EPG/EPD get the same write. Transitions that
+        /// start inside the prison are skipped: resetting the counter mid-run would leave
+        /// the EPD (18,0)==7 watcher short of its count.
+        /// </summary>
+        public static void AddPrisonEntryFlag(AnchorGateZ gate, string sourceField, int destinationFieldNo)
+        {
+            if (gate == null) return;
+            if (destinationFieldNo != 14 && destinationFieldNo != 15) return;
+            if (sourceField == "field14" || sourceField == "field15") return;
+
+            var flags = new List<L2FlagBoxEnd>
+            {
+                new L2FlagBoxEnd() { seet_no1 = 18, flag_no1 = 0, data = 1, calcu = CALCU.EQR }
+            };
+            if (gate.gateFlags != null)
+                flags.AddRange(gate.gateFlags);
+            gate.gateFlags = flags.ToArray();
+        }
+
+        /// <summary>
+        /// Rewires a regular (Yug) gate's open condition to the source exit's flag and
+        /// mirrors it onto the nearby YugGateDoor visual. Returns the condition, or null
+        /// when <paramref name="exitID"/> isn't a regular gate.
+        /// </summary>
+        private L2FlagBoxParent[] ApplyYugGateOpenFlags(AnchorGateZ gate, ExitID exitID, List<AnimatorController> yugGates)
+        {
+            if (exitID < ExitID.f00GateY0 || exitID > ExitID.fL11GateN)
+                return null;
+            ExitInfo exitInfo = ExitDB.GetExitInfo(exitID);
+            if (exitInfo == null)
+                return null;
+
+            L2FlagBoxParent[] boxParents = new L2FlagBoxParent[] { new L2FlagBoxParent() };
+            List<L2FlagBox> flagBoxes = new List<L2FlagBox>();
+
+            // Find the nearby YugGateDoor animator for this gate
+            AnimatorController gateDoor = null;
+            foreach (var door in yugGates)
+            {
+                Vector3 position = gate.transform.position;
+                if (position.x - 30 < door.transform.position.x && position.x + 30 > door.transform.position.x &&
+                    position.y - 30 < door.transform.position.y && position.y + 30 > door.transform.position.y)
+                {
+                    gateDoor = door;
+                    break;
+                }
+            }
+
+            flagBoxes.Add(new L2FlagBox()
+            {
+                seet_no1 = exitInfo.SheetNo,
+                flag_no1 = exitInfo.FlagNo,
+                seet_no2 = -1,
+                flag_no2 = exitInfo.SheetNo == 0 ? -1 : 0,
+                logic = LOGIC.AND,
+                comp = COMPARISON.Greater
+            });
+
+            if (exitID == ExitID.f07GateP0)
+            {
+                flagBoxes.Add(new L2FlagBox()
+                {
+                    seet_no1 = 11, flag_no1 = 24, seet_no2 = -1, flag_no2 = 0,
+                    logic = LOGIC.AND, comp = COMPARISON.Equal
+                });
+            }
+
+            boxParents[0].BOX = flagBoxes.ToArray();
+            if (gate.shdowtask != null)
+                gate.shdowtask.startflag = boxParents;
+
+            if (gateDoor != null)
+                gateDoor.CheckFlags = boxParents;
+            return boxParents;
+        }
+
+        /// <summary>
         /// Rewrites NPC warps that instantiated after the one-shot scene scan. 
         /// [Dark Fish Crystal] and [Fish-Slime Zero] escapes are not caught by
         /// ChangeEntrances' FindObjectsOfType.
@@ -2226,6 +2311,14 @@ namespace LaMulana2Archipelago.Managers
             ExitID exitID = GetExitIDFromAnchorName(gate.AnchorName, field);
             if (exitID == ExitID.None) return;
 
+            // NPC door shuffle: a late-spawned unique transition (ToO escape
+            // warp) may lead to a door spot.
+            if (NpcDoorManager.TryGetExitTarget(exitID, out string npcTarget))
+            {
+                NpcDoorManager.HandleGateSource(gate, exitID, npcTarget, null, field);
+                return;
+            }
+
             if (!exitToExitMap.TryGetValue(exitID, out ExitID destinationID)) return;
 
             ExitInfo destinationInfo = ExitDB.GetExitInfo(destinationID);
@@ -2236,6 +2329,7 @@ namespace LaMulana2Archipelago.Managers
             gate.AnchorID = -1;
             gate.bgmFadeOut = false;
             gateSourceExits[gate.GetInstanceID()] = exitID;
+            AddPrisonEntryFlag(gate, field, destinationInfo.FieldNo);
 
             Plugin.Log.LogInfo($"[SceneRando] Rewrote late-spawned gate '{gate.gameObject.name}' " +
                 $"({exitID} -> {destinationID}) on {field}");
