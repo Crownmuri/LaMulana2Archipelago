@@ -19,13 +19,15 @@ namespace LaMulana2Archipelago.Managers
     ///   (0,19)  HollyA7   GotD grail tablet                        (new game)
     ///   (11,16) F4_gate   Wedjat gate open (both sides: DSLM D6 reads it too)
     ///   (11,42) yLadder   ladder under the gate already down
+    ///   (11,15) F4_break  breakable wall below the gate already broken
     ///   gateclose1..4     hidden on the GotD gate                   (field07 load)
     ///   seals 1..4        drawn over every entrance to Aten-Ra A's room while (11,41) &lt; k
     ///                     (its DSLM door, or wherever NPC door shuffle put the room).
     ///                     The quads are GotD's own, cloned out of field07 by
     ///                     NpcDoorHarvester on the title screen.
     ///
-    /// Aten-Ra still needs the pedestals: its door script f11-4 starts the
+    /// Aten-Ra's door (and any NPC-shuffle clone of it) cannot be entered while
+    /// sealed (AtenRaSealGatePatch). It still needs the pedestals: its door script f11-4 starts the
     /// encounter only when (11,16)!=0 (and Horus (11,26) has been heard), which
     /// is now always true, so that check is retargeted to (11,41) &gt;= 4 — the
     /// pedestal count, written directly by the pedestals rather than by a
@@ -40,16 +42,31 @@ namespace LaMulana2Archipelago.Managers
         private const int GateOpen = 16;      // F4_gate
         private const int PedestalCount = 41; // whiteLockC
         private const int Ladder = 42;        // yLadder
+        private const int BreakableWall = 15; // F4_break, the wall below the gate
 
         private const string GotdGateRoom = "BGScrollSystemBase/MainScrollLayer/Move Objects/F4";
 
         // NPC room behind DSLM "TalkGate (4)" (NpcDoors.json AtenRaADoor → room AtenRaA).
         private const string AtenRaRoomId = "AtenRaA";
+        public const string AtenRaSheet = "f11-4";
+
+        /// <summary>True when the current seed starts in Gate of the Dead.</summary>
+        public static bool Active =>
+            SceneRandomizer.Instance != null && SceneRandomizer.Instance.IsRandomising
+            && SceneRandomizer.Instance.StartingArea == LaMulana2RandomizerShared.AreaID.GotD;
+
+        /// <summary>Aten-Ra's door stays shut until all four pedestals are used.</summary>
+        public static bool AtenRaSealed(L2System sys)
+        {
+            short used = 0;
+            sys.getFlag(Sheet, PedestalCount, ref used);
+            return used < 4;
+        }
 
         // Seal cluster centre above an entrance spot; the gate's own seal layout is
         // centred on YugGateDoor, which sits ~19 above the gate's floor anchor.
         private static readonly Vector3 SealClusterOffset = new Vector3(0f, 20f, 0f);
-        private const float SealFaceZ = -2f;
+        private const float SealFaceZ = 1f; // behind Lumisa, like other synthetic world sprites
 
         // Seal k = gateclose k: world offset from the gate centre, read off
         // F4/gateclose k + its child mesh vs F4/YugGateDoor (56.1, 27).
@@ -66,7 +83,8 @@ namespace LaMulana2Archipelago.Managers
         {
             sys.setFlagData(Sheet, GateOpen, 1);
             sys.setFlagData(Sheet, Ladder, 1);
-            Plugin.Log.LogInfo("[GotDStart] New game: Wedjat gate open, ladder down.");
+            sys.setFlagData(Sheet, BreakableWall, 1);
+            Plugin.Log.LogInfo("[GotDStart] New game: Wedjat gate open, ladder down, wall below it broken.");
         }
 
         /// <summary>field07 load: the seals no longer live on the gate.</summary>
@@ -125,7 +143,7 @@ namespace LaMulana2Archipelago.Managers
                     seal.SetActive(true);
 
                     // The quad's vertices sit 6.9 off its pivot in z; put the face itself
-                    // just in front of the door.
+                    // at z=1 (behind the player, in front of the room background).
                     Renderer r = seal.GetComponent<Renderer>();
                     if (r != null)
                         seal.transform.position += new Vector3(0f, 0f, SealFaceZ - r.bounds.center.z);

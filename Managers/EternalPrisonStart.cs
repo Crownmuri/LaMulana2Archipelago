@@ -1,3 +1,6 @@
+using L2Flag;
+using UnityEngine;
+
 namespace LaMulana2Archipelago.Managers
 {
     /// <summary>
@@ -5,9 +8,10 @@ namespace LaMulana2Archipelago.Managers
     /// TabletH) and Doom (AreaID.EPDHel: the grail sub-area, field15, grail (0,23),
     /// TabletHB).
     ///
-    /// No equipment seal at the start: (18,0) stays 0, so the grail is free. The
-    /// seal trial itself only runs when entered through the Vidofnir -> EP soul
-    /// gate, whose gateFlags set (18,0)=1 as in vanilla, so nothing to adjust.
+    /// Doom: the block beside the Hel grail (Move Object/B2/B2wall, an
+    /// AnimatorController on (18,1)>=1 = trial finished) is shown in its solved
+    /// position by clearing its conditions, without touching the trial flag.
+    /// B2holy's shutters already open on the grail flag (0,23).
     ///
     /// Start shop: neither Prison field has a ShopGate to clone, so
     /// CreateStartingFieldObjects falls back to BTK's own f04-1e gate,
@@ -23,6 +27,22 @@ namespace LaMulana2Archipelago.Managers
         {
             NpcDoorHarvester.Gates.TryGetValue(ShopTemplateField + "|" + ShopTemplateGate, out ShopGateScript gate);
             return gate;
+        }
+
+        /// <summary>field15 load for a Doom start: B2wall already moved aside.</summary>
+        public static void ApplyDoomScene()
+        {
+            foreach (AnimatorController controller in Object.FindObjectsOfType<AnimatorController>())
+            {
+                if (controller.name != "B2wall") continue;
+                // Empty CheckFlags = always met (checkStartFlag), and empty finishFlags so
+                // the finished state never resets. Runs before the controller's Init.
+                controller.CheckFlags = new L2FlagBoxParent[0];
+                controller.finishFlags = new L2FlagBoxParent[0];
+                Plugin.Log.LogInfo("[EPStart] Doom: B2wall opened (Hel grail passage).");
+                return;
+            }
+            Plugin.Log.LogWarning("[EPStart] B2wall not found in field15.");
         }
     }
 }

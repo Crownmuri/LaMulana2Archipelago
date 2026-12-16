@@ -68,6 +68,7 @@ namespace LaMulana2Archipelago.Managers
 
         // Game references
         private L2System sys;
+        internal L2System System => sys;
         private L2ShopDataBase shopDataBase;
         private L2TalkDataBase talkDataBase;
 
@@ -1623,6 +1624,11 @@ namespace LaMulana2Archipelago.Managers
                 if (startingArea == AreaID.HL)
                     HeavensLabyrinthStart.ApplyScene(sys);
             }
+            else if (fieldName == "field15")
+            {
+                if (startingArea == AreaID.EPDHel)
+                    EternalPrisonStart.ApplyDoomScene();
+            }
             else if (fieldName == "field10")
             {
                 CorridorSealerFlagWatcher(new Vector3(48, 208, 0));
@@ -2443,7 +2449,6 @@ namespace LaMulana2Archipelago.Managers
             else if (fieldName == "field03") { anchorName = "PlayerStart f03Up"; anchorPos = new Vector3(488, 756, 0); }
             else if (fieldName == "field04") { anchorName = "PlayerStart f04Up3"; anchorPos = new Vector3(840, 640, 0); }
             else if (fieldName == "field08") { anchorName = "PlayerStart f08Neck"; anchorPos = new Vector3(910, 170, 0); }
-            else if (fieldName == "field09") { anchorName = HeavensLabyrinthStart.AnchorName; anchorPos = HeavensLabyrinthStart.AnchorPosition; }
 
             if (anchorName != null)
             {

@@ -14,6 +14,7 @@ namespace LaMulana2Archipelago.Managers
     ///   (13,3)  D0_gate       Four Pillars gate open                (new game)
     ///   (13,47) C1_drop       C-2 dais already weighted, pillar down (new game)
     ///   C-1 right side permanently under the high water            (every field09 load)
+    ///   the Four Pillars gate's four boss locks hidden              (every field09 load)
     ///   D-3 side walls retracted, chandelier left up                 (every field09 load while Glasya lives)
     ///
     /// Rotation stays vanilla. The Mantra target adds 1 to (13,0) (0..7, odd =
@@ -32,9 +33,11 @@ namespace LaMulana2Archipelago.Managers
     ///
     /// D-3: the walls belong to D2death (AnimatorController, Check (13,10)>=1,
     /// Action (13,10)=2, states D2death / D2deathOpen / D2deathEnd). Its End
-    /// pose deactivates D3L/D3R + Cube/Cube (1), lowers f09pressR (1)/(2) by
-    /// 32, brings the turning pillars forward, and deactivates D2break — the
-    /// chandelier. We hold that pose minus the chandelier while (13,10)==0 and
+    /// pose turns the turning pieces turPillerL/R (visual side walls) and drops
+    /// the side colliders Cube/Cube (1), lowers the bronze f09pressR (1)/(2) by
+    /// 32, swings the arms D2arm1/D2arm2 aside and hides the canopy halves
+    /// D3L/D3R hanging from them, and hides D2break, the dark arch. We hold that
+    /// pose minus the arms, canopy and arch while (13,10)==0 and
     /// hand the animator back the moment Glasya dies, so the vanilla
     /// D2deathOpen still breaks the chandelier and commits (13,10)=2.
     /// D2roomguarder (the side presses that close during the fight) and its
@@ -42,17 +45,13 @@ namespace LaMulana2Archipelago.Managers
     /// </summary>
     public static class HeavensLabyrinthStart
     {
-        public const string AnchorName = "PlayerStart f09HolyAP";
-
-        // Vanilla "PlayerStart f09Holy" sits on the grail at (0,-56).
-        public static readonly Vector3 AnchorPosition = new Vector3(24f, -56f, 0f);
-
         private const int Sheet = 13;
         private const int GateOpen = 3;        // D0_gate
         private const int GlasyaKill = 10;     // D2_roomguarder
         private const int PillarDrop = 47;     // C1_drop
 
         private const string C0Path = "BGScrollSystemBase/MainScrollLayer/Move Objects/C0";
+        private const string D0Path = "BGScrollSystemBase/MainScrollLayer/Move Objects/D0";
 
         /// <summary>Called from GameFlagResetsPatch after fsys.allReset().</summary>
         public static void ApplyNewGameFlags(L2System sys)
@@ -66,6 +65,7 @@ namespace LaMulana2Archipelago.Managers
         public static void ApplyScene(L2System sys)
         {
             MakeC1RightWaterPermanent();
+            HideFourPillarsLocks();
 
             if (ReadFlag(sys, GlasyaKill) != 0)
                 return; // vanilla D2death already owns the room
@@ -109,6 +109,21 @@ namespace LaMulana2Archipelago.Managers
             Plugin.Log.LogInfo("[HLStart] C-1 right water fixed high regardless of rotation.");
         }
 
+        // The Four Pillars gate (D0/YugGateDoor) is open from the start, but its four
+        // boss locks C0lock / (1) / (2) / (3) (Griffin (13,6), Glasya (13,10),
+        // Scylla (13,15), Arachne (13,18)) would still be drawn over it until each
+        // boss dies. They are pure visuals (AnimatorControllers, no actions).
+        private static void HideFourPillarsLocks()
+        {
+            GameObject d0 = GameObject.Find(D0Path);
+            if (d0 == null) return;
+            foreach (string name in new[] { "C0lock", "C0lock (1)", "C0lock (2)", "C0lock (3)" })
+            {
+                Transform t = d0.transform.Find(name);
+                if (t != null) t.gameObject.SetActive(false);
+            }
+        }
+
         internal static int ReadFlag(L2System sys, int flag)
         {
             short v = 0;
@@ -127,10 +142,39 @@ namespace LaMulana2Archipelago.Managers
             private AnimationClip endClip;
             private bool released;
 
+            // The green canopy ("chandelier") is D3L/D3R (frill texture, f09map_e
+            // (4,6)-(128,52)) hanging from the arms D2arm1/D2arm2 and mirrors; the End
+            // pose swings the arms out, turns D3L/D3R and hides them. Arms and D3L/D3R
+            // keep their authored transforms and D3L/D3R stay on. The side walls are the turning pieces
+            // turPillerL/R (visual, they DO take the End pose) plus the Cube /
+            // Cube (1) colliders beside them.
+            private static readonly string[] CanopyParts =
+            {
+                "D2arm1", "D2arm1/D2arm2", "D2arm1/D2arm2/D3L",
+                "D2arm1 (1)", "D2arm1 (1)/D2arm2 (1)", "D2arm1 (1)/D2arm2 (1)/D3R",
+            };
+            private readonly System.Collections.Generic.Dictionary<string, Pose3> canopyPose =
+                new System.Collections.Generic.Dictionary<string, Pose3>();
+
+            private struct Pose3
+            {
+                public Vector3 Position;
+                public Quaternion Rotation;
+                public Vector3 Scale;
+            }
+
             public void Init(L2System system)
             {
                 sys = system;
                 animator = GetComponent<Animator>();
+
+                // Authored pose, captured before anything samples the End clip.
+                foreach (string path in CanopyParts)
+                {
+                    Transform t = transform.Find(path);
+                    if (t != null)
+                        canopyPose[path] = new Pose3 { Position = t.localPosition, Rotation = t.localRotation, Scale = t.localScale };
+                }
                 if (animator != null && animator.runtimeAnimatorController != null)
                 {
                     foreach (AnimationClip clip in animator.runtimeAnimatorController.animationClips)
@@ -195,8 +239,6 @@ namespace LaMulana2Archipelago.Managers
 
                 // Gameplay-relevant part of the D2deathEnd pose, applied explicitly
                 // so the room is passable even if sampling did nothing.
-                SetActive("D2arm1/D2arm2/D3L", false);
-                SetActive("D2arm1 (1)/D2arm2 (1)/D3R", false);
                 SetActive("Cube", false);
                 SetActive("Cube (1)", false);
                 SetLocalPosition("f09pressR (1)", new Vector3(-207.9f, -100f, 0f));
@@ -204,7 +246,18 @@ namespace LaMulana2Archipelago.Managers
                 SetLocalPosition("turPillerL", new Vector3(-144f, -44f, 9f));
                 SetLocalPosition("turPillerR", new Vector3(144f, -44f, 9f));
 
-                // The chandelier stays up until Glasya is actually killed.
+                // The canopy ("chandelier": arms + D3L/D3R) and the arch above it stay
+                // until Glasya is actually killed.
+                foreach (var kv in canopyPose)
+                {
+                    Transform t = transform.Find(kv.Key);
+                    if (t == null) continue;
+                    t.localPosition = kv.Value.Position;
+                    t.localRotation = kv.Value.Rotation;
+                    t.localScale = kv.Value.Scale;
+                }
+                SetActive("D2arm1/D2arm2/D3L", true);
+                SetActive("D2arm1 (1)/D2arm2 (1)/D3R", true);
                 SetActive("D2break", true);
             }
 
