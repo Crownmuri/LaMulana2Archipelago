@@ -28,7 +28,7 @@ namespace LaMulana2Archipelago.Patches
         // Tune if needed.
         private const float IconScale = 0.5f;
 
-        private struct Style { public Sprite sprite; public Vector3 scale; }
+        private struct Style { public Sprite sprite; public Vector3 scale; public GameObject overlay; }
 
         // Precomputed style per object; reapplied every frame so it survives any
         // scale/sprite reset the chip does. _skip = known non-glossary instances.
@@ -54,14 +54,20 @@ namespace LaMulana2Archipelago.Patches
 
             // Known glossary chip whose location is already checked → keep it hidden
             // (we never set its book flag, so the engine still thinks it's uncollected).
+            _cache.TryGetValue(instanceId, out Style cached);
+            bool hasOverlay = cached.overlay != null;
             if (_glossaryLoc.TryGetValue(instanceId, out LocationID knownLoc))
             {
-                if (IsChecked(knownLoc)) { sr.enabled = false; return; }
-                if (!sr.enabled) sr.enabled = true;
+                bool hide = IsChecked(knownLoc)
+                    || (hasOverlay && Traverse.Create(__instance).Field("finished").GetValue<bool>());
+                if (hasOverlay && cached.overlay.activeSelf == hide) cached.overlay.SetActive(!hide);
+                if (hide) { sr.enabled = false; return; }
+                // Filler overlay draws the item; the chip's own renderer stays off.
+                if (sr.enabled == hasOverlay) sr.enabled = !hasOverlay;
             }
 
             // Already computed → force sprite + scale every frame (overrides resets).
-            if (_cache.TryGetValue(instanceId, out Style cached))
+            if (_cache.ContainsKey(instanceId))
             {
                 if (cached.sprite != null) sr.sprite = cached.sprite;
                 __instance.transform.localScale = cached.scale;
@@ -98,7 +104,8 @@ namespace LaMulana2Archipelago.Patches
             // Own filler → the reward's own drop sprite at drop size (see TryFillerStyle).
             if (TryFillerStyle(__instance, locId, out Style filler))
             {
-                sr.sprite = filler.sprite;
+                if (filler.sprite != null) sr.sprite = filler.sprite;
+                if (filler.overlay != null) sr.enabled = false;
                 __instance.transform.localScale = filler.scale;
                 _cache[instanceId] = filler;
                 return;
@@ -210,13 +217,53 @@ namespace LaMulana2Archipelago.Patches
                 return true;
             }
 
-            // Match the prefab renderer's world scale (prefab asset root sits at identity).
-            Vector3 want = src.transform.lossyScale;
-            Vector3 parent = chip.transform.parent != null ? chip.transform.parent.lossyScale : Vector3.one;
-            float sx = Mathf.Approximately(parent.x, 0f) ? want.x : want.x / parent.x;
-            float sy = Mathf.Approximately(parent.y, 0f) ? want.y : want.y / parent.y;
-            style = new Style { sprite = src.sprite, scale = new Vector3(sx, sy, orig.z) };
+            // Drawn by a child overlay (chip renderer hidden), centred where the Shell
+            // Horn used to render — see BuildOverlay. The overlay also sidesteps atlas-
+            // packed sprites, which can't be re-pivoted.
+            style = new Style { sprite = null, scale = orig, overlay = BuildOverlay(chip, src) };
             return true;
+        }
+
+        // Fine-tune (world units ≈ pixels) after centring; positive = lower.
+        private const float FillerNudge = 0f;
+
+        private static GameObject BuildOverlay(MonsterChipScript chip, SpriteRenderer src)
+        {
+            var chipSr = chip.GetComponent<SpriteRenderer>();
+            var go = new GameObject("APFillerSprite");
+            go.layer = chip.gameObject.layer;
+            go.transform.SetParent(chip.transform, false);
+
+            var r = go.AddComponent<SpriteRenderer>();
+            r.sprite = src.sprite;
+            r.sharedMaterial = src.sharedMaterial != null ? src.sharedMaterial : chipSr.sharedMaterial;
+            r.color = src.color;
+            r.sortingLayerID = chipSr.sortingLayerID;
+            r.sortingOrder = chipSr.sortingOrder;
+
+            // World scale of the real drop (prefab asset root sits at identity).
+            Vector3 want = src.transform.lossyScale;
+            Vector3 cs = chip.transform.lossyScale;
+            go.transform.localScale = new Vector3(
+                Mathf.Approximately(cs.x, 0f) ? want.x : want.x / cs.x,
+                Mathf.Approximately(cs.y, 0f) ? want.y : want.y / cs.y,
+                1f);
+
+            // Centre the filler where the old Shell Horn (chip renderer, IconScale) was
+            // drawn. Chips aren't always on a floor (e.g. scan spots mid-statue), so
+            // the chip's own rendered centre is the only reliable anchor; drop sprites
+            // are pivoted at their feet, which is why a straight swap hovered.
+            Vector3 chipPos = chip.transform.position;
+            Sprite shell = ShellHornSprite();
+            float targetY = chipPos.y;
+            if (shell != null)
+                targetY += shell.bounds.center.y * cs.y * IconScale;
+
+            float centreOffset = src.sprite.bounds.center.y * want.y;   // world units above pivot
+            go.transform.position = new Vector3(chipPos.x, targetY - centreOffset - FillerNudge, chipPos.z);
+
+            Plugin.Log.LogDebug($"[GLOSSARY] filler overlay '{src.sprite.name}' at {chip.name}: chipY={chipPos.y:F1} targetY={targetY:F1} spriteCentre={centreOffset:F1}");
+            return go;
         }
 
         /// <summary>SpriteRenderer of the DropItemGenerator prefab for a filler reward type.</summary>
@@ -233,7 +280,7 @@ namespace LaMulana2Archipelago.Patches
                 GameObject prefab;
                 switch (rewardType)
                 {
-                    case "Coin":      prefab = gen.coin100Prefab ?? gen.coin50Prefab ?? gen.coin30Prefab ?? gen.coin10Prefab; break;
+                    case "Coin":      prefab = gen.coin5Prefab ?? gen.coin10Prefab ?? gen.coin30Prefab ?? gen.coin50Prefab; break;
                     case "Weight":    prefab = gen.weightPrefab; break;
                     case "Shuriken":  prefab = gen.shurikenBltPrefab; break;
                     case "RShuriken": prefab = gen.wheelShurikenBltPrefab; break;
