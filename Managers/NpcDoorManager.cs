@@ -98,9 +98,8 @@ namespace LaMulana2Archipelago.Managers
         // Every shuffled door spot shows a "?" until it has been entered once, and the
         // glossary AP logo stays hidden on it (and on rooms placed on gates) until then:
         // otherwise the logo alone would reveal which doors hold an NPC.
-        // Visits are kept per seed+slot in a small file under BepInEx/config.
-        private static readonly HashSet<string> _visited = new HashSet<string>();
-        private static string _visitedPath;
+        // Visits are kept per seed+slot in the shadow master file
+        // (ShadowSaveManager, LM2AP_Shadow_<slot>_<seed>_master.json).
         private static readonly List<Mystery> _sceneMysteries = new List<Mystery>();
         private static readonly Dictionary<int, string> _transportKeys = new Dictionary<int, string>();
         // Tracker reporting (datastorage lamulana2_npc_doors_*): instance → (source, target).
@@ -137,8 +136,6 @@ namespace LaMulana2Archipelago.Managers
             _exitTargets.Clear();
             _movedRooms.Clear();
             _pendingGateRooms.Clear();
-            _visited.Clear();
-            _visitedPath = null;
             _sceneMysteries.Clear();
             _transportKeys.Clear();
             _edgeByGate.Clear();
@@ -200,49 +197,16 @@ namespace LaMulana2Archipelago.Managers
                     _movedRooms.Add(door.Room);
             }
 
-            LoadVisited(serverData);
             Plugin.Log.LogInfo($"[NpcDoors] Loaded {doors} door spots, {exits} gate sources, " +
-                $"{_movedRooms.Count} moved NPCs, {_visited.Count} visited");
+                $"{_movedRooms.Count} moved NPCs");
         }
 
-        private static void LoadVisited(Archipelago.ArchipelagoData serverData)
-        {
-            try
-            {
-                string id = $"{serverData.RoomSeed}_{serverData.SlotName}";
-                foreach (char c in Path.GetInvalidFileNameChars())
-                    id = id.Replace(c, '_');
-                string dir = Path.Combine(BepInEx.Paths.ConfigPath, Plugin.PluginName);
-                Directory.CreateDirectory(dir);
-                _visitedPath = Path.Combine(dir, $"npc_doors_visited_{id}.txt");
-                if (File.Exists(_visitedPath))
-                {
-                    foreach (string line in File.ReadAllLines(_visitedPath))
-                        if (line.Length > 0) _visited.Add(line.Trim());
-                }
-            }
-            catch (Exception ex)
-            {
-                Plugin.Log.LogWarning($"[NpcDoors] Could not load visited doors: {ex.Message}");
-            }
-        }
-
-        public static bool IsVisited(string key) => key != null && _visited.Contains(key);
+        public static bool IsVisited(string key) => ShadowSaveManager.IsNpcDoorVisited(key);
 
         public static void MarkVisited(string key)
         {
-            if (key == null || !_visited.Add(key))
-                return;
-            Plugin.Log.LogInfo($"[NpcDoors] Visited {key}");
-            try
-            {
-                if (_visitedPath != null)
-                    File.AppendAllText(_visitedPath, key + Environment.NewLine);
-            }
-            catch (Exception ex)
-            {
-                Plugin.Log.LogWarning($"[NpcDoors] Could not save visited door: {ex.Message}");
-            }
+            if (ShadowSaveManager.AddVisitedNpcDoor(key))
+                Plugin.Log.LogInfo($"[NpcDoors] Visited {key}");
         }
 
         /// <summary>
@@ -268,7 +232,7 @@ namespace LaMulana2Archipelago.Managers
             if (!Enabled) return false;
             foreach (Mystery m in _sceneMysteries)
             {
-                if (_visited.Contains(m.Key)) continue;
+                if (IsVisited(m.Key)) continue;
                 if (Mathf.Abs(m.Pos.x - pos.x) <= 8f && Mathf.Abs(m.Pos.y - pos.y) <= 8f)
                     return true;
             }

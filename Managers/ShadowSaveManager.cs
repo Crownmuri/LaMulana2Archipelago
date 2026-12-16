@@ -139,6 +139,35 @@ namespace LaMulana2Archipelago.Managers
             return result;
         }
 
+        /// <summary>
+        /// NPC door shuffle: true once this shuffled door spot has been entered on
+        /// this seed. Seed-wide (every save slot), so it lives in master.
+        /// </summary>
+        public static bool IsNpcDoorVisited(string key)
+        {
+            if (key == null || (!IsActive && !IsDetached)) return false;
+            return VisitedNpcDoors().Contains(key);
+        }
+
+        /// <summary>Records a visited NPC door spot. Returns false if already known.</summary>
+        public static bool AddVisitedNpcDoor(string key)
+        {
+            if (key == null || (!IsActive && !IsDetached)) return false;
+
+            var visited = VisitedNpcDoors();
+            if (visited.Contains(key)) return false;
+
+            visited.Add(key);
+            PersistMaster(Master);
+            return true;
+        }
+
+        private static List<string> VisitedNpcDoors()
+        {
+            var m = Master;
+            return m.VisitedNpcDoors ??= new List<string>();
+        }
+
         /// <summary>Forget any detached session (offline activation, full teardown).</summary>
         public static void ClearDetached()
         {
@@ -830,6 +859,10 @@ namespace LaMulana2Archipelago.Managers
             /// <summary>AP location ids checked while the socket was down (or whose
             /// send failed), re-sent on the next connect to this seed.</summary>
             public List<long> UnsentChecks { get; set; }
+
+            /// <summary>NPC door shuffle spots entered at least once (their "?"
+            /// marker is gone). Absent in older master files.</summary>
+            public List<string> VisitedNpcDoors { get; set; }
         }
 
         // Used by LoadSlot / LoadMem to absorb legacy files that still carry
