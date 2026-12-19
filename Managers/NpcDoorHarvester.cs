@@ -39,6 +39,9 @@ namespace LaMulana2Archipelago.Managers
 
         public static bool IsDone => _doneFields.IsSupersetOf(_wantedFields);
 
+        /// <summary>True from the moment a harvest is requested until its run finishes or pauses.</summary>
+        public static bool IsRunning => _instance != null;
+
         /// <summary>True while a harvest scene is being loaded/held additively.</summary>
         public static bool Busy { get; private set; }
 
