@@ -154,6 +154,38 @@ namespace LaMulana2Archipelago.Managers
         }
 
         /// <summary>
+        /// Start Shop Entrance box (SceneRandomizer.CreateStartingFieldObjects):
+        /// hide it while the field is flipped. The flip (F07ReverseGate →
+        /// BGScrollSystem.flipFieldVirtical) only scales the main layer to y = -1;
+        /// the box is a scene root, so it would float over the mirrored room.
+        /// </summary>
+        public static void HideWhenFlipped(GameObject marker)
+        {
+            marker.AddComponent<FlipHiddenMarker>();
+        }
+
+        private class FlipHiddenMarker : MonoBehaviour
+        {
+            private SpriteRenderer spriteRenderer;
+            private BGScrollSystem bgScroll;
+
+            private void Awake()
+            {
+                spriteRenderer = GetComponent<SpriteRenderer>();
+            }
+
+            private void LateUpdate()
+            {
+                if (spriteRenderer == null) return;
+                if (bgScroll == null)
+                    bgScroll = FindObjectOfType<BGScrollSystem>();
+                if (bgScroll == null || bgScroll.mainLayer == null) return;
+
+                spriteRenderer.enabled = bgScroll.mainLayer.transform.localScale.y > 0f;
+            }
+        }
+
+        /// <summary>
         /// One-time talk DB rewrite (SceneRandomizer.ChangeDialogueItems);
         /// WorldDataRestore puts the vanilla strings back between seeds.
         /// </summary>

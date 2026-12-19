@@ -2605,6 +2605,9 @@ namespace LaMulana2Archipelago.Managers
                 new Rect(0, 0, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height),
                 new Vector2(0, 0), 1);
             spriteRenderer.color = Color.white;
+
+            if (startingArea == AreaID.GotD)
+                GateOfTheDeadStart.HideWhenFlipped(shopVisual);
         }
         // ================================================================
         // Shop & Dialogue Database Rewrites (one-time after connection)
