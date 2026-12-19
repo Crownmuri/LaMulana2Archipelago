@@ -31,8 +31,12 @@ namespace LaMulana2Archipelago.Patches
         /// `chipN-Talk 14-15`, both copies) appears far from the player once Sakit has
         /// left, so an instant drop there would land out of sight; the player walks to
         /// the chip as usual and MonsterChipGlossaryPatch's FILLER PATH grants it on touch.
+        /// Charon's chip ([EPG D-2] Glossary Past The River Styx, talk71, book flag 219)
+        /// likewise sits across the River Styx rather than at an NPC door, so it is a
+        /// freestanding pickup, not an instant talk grant. Same for Indra's chip
+        /// ([ALTAR] Glossary on Left Platform, talk11, book flag 158).
         /// </summary>
-        private static readonly int[] TalkChipExcludedBookFlags = { 222 };
+        private static readonly int[] TalkChipExcludedBookFlags = { 222, 219, 158 };
 
         internal static bool IsTalkChipExcluded(MonsterChipScript chip)
         {
