@@ -44,6 +44,8 @@ namespace LaMulana2Archipelago.Managers
         private const string FreyjaL08Room = "FreyjaL08";
         private const int FreyjaL08Bgm = 8; // fieldL08 (level23) BaseBGMSetter's only track
         private const string RoomPrefix = "room:";
+        private const string AlsedanaGiltoriyoRoom = "AlsedanaGiltoriyo";
+        private const string AlsedanaGate = "TalkGateAlse";
 
         // Fairy event rooms → offset of their home field's one-time event FairyStar from
         // the vanilla door (level4/8/13/16 dumps). Standing there after handing Freyr the
@@ -582,6 +584,9 @@ namespace LaMulana2Archipelago.Managers
                 // item placed at Freyas Item (stays until received), not the vanilla (3,30)<80.
                 if (roomId == FreyjaL08Room && SceneRandomizer.Instance != null)
                     start = SceneRandomizer.Instance.FreyasItemOfferCondition() ?? start;
+                // Alsedana: closed while his funeral is pending. See FuneralPendingClosedStart.
+                if (roomId == AlsedanaGiltoriyoRoom && v.Gate == AlsedanaGate)
+                    start = FuneralPendingClosedStart();
                 // Endless Corridor Freyja's vanilla gate has no BGM (-1): her music is the
                 // field's own base track. Moved elsewhere, she'd keep that field's music,
                 // so give her the corridor track. Not at home: the gate would fade out and
@@ -795,6 +800,26 @@ namespace LaMulana2Archipelago.Managers
             anchor.transform.position = worldPos;
             bgScroll.WarpAnchors.Add(anchor);
         }
+
+        /// <summary>
+        /// Start condition for Alsedana's variant of a moved AlsedanaGiltoriyo room.
+        /// Vanilla is (5,0)!=2, so he stays open while the funeral is pending
+        /// ((5,0)=1, set by the "sougiOn" watcher outside field01) and only Giltoriyo
+        /// takes over once "sougiOff" writes 2 after the field01 funeral. At home the
+        /// funeral plays as soon as you return, but a moved room could be reached first.
+        /// Here he is only open before the funeral is triggered:
+        ///   (5,0)==0 AND funeral count &lt; 6
+        /// The count is the same sheet/flag the sougiOn rewrite in
+        /// SceneRandomizer.ChangeFlagWatchers compares (souls under shuffle_guardian_souls),
+        /// so he also closes in field01 (where sougiOn doesn't run) right at the 6th kill.
+        /// Between then and (5,0)=2 no variant passes and the door is shut.
+        /// </summary>
+        private static L2FlagBoxParent[] FuneralPendingClosedStart() => ToParents(new[]
+        {
+            new[] { 0, 5, 0, (int)COMPARISON.Equal, -1, 0, 1,
+                       GuardianSoulManager.GateCountSheet, GuardianSoulManager.GateCountFlag,
+                       (int)COMPARISON.Less, -1, 6, 1 },
+        });
 
         /// <summary>NpcDoorDB parent arrays → L2FlagBoxParent[] (null stays null).</summary>
         private static L2FlagBoxParent[] ToParents(int[][] data)

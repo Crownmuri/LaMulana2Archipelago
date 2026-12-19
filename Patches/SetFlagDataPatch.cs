@@ -217,6 +217,9 @@ namespace LaMulana2Archipelago.Patches
             // NPC door shuffle: Frey/Voluspa talk writes → Voluspa's ankh-talk state.
             VoluspaStorySync.OnNumericFlagWrite(__instance, seet_no, flag_no);
 
+            // NPC door shuffle: Vritra down → Alsedana's item talk (field01-only watcher).
+            AlsedanaStorySync.OnNumericFlagWrite(__instance, seet_no, flag_no);
+
             // Annwfn DLC ladder (25,0) armed by the Heimdall kill → spawn the
             // Ixtab rematch (25,2)=1. Filters internally to the ladder flag.
             IxtabRespawnSync.OnNumericFlagWrite(__instance, seet_no, flag_no);
@@ -246,6 +249,9 @@ namespace LaMulana2Archipelago.Patches
             // Rebirth Seal ("02Items"/"Rebirth Seal") obtained via sys.setItem
             // (AP grant / shop) → advance DLC story flag (25,5) to 4.
             RebirthSigilFlagSync.OnNamedFlagWrite(__instance, seet_no, name);
+
+            // Guardian state is written by name ("guardian01") → Alsedana's item talk.
+            AlsedanaStorySync.OnNamedFlagWrite(__instance, seet_no, name);
 
             // sys.setItem("Research", …) — the AP-grant / shop route to the
             // paper count flag, which is written by name rather than number.
@@ -360,6 +366,7 @@ namespace LaMulana2Archipelago.Patches
 
             RebirthSigilFlagSync.OnNumericFlagWrite(__instance, seet_no1, flag_no1);
             VoluspaStorySync.OnNumericFlagWrite(__instance, seet_no1, flag_no1);
+            AlsedanaStorySync.OnNumericFlagWrite(__instance, seet_no1, flag_no1);
 
             // FlagWatcherScript action flags reach the flag system through
             // setEffectFlag → addFlag, so field02's "Ex_ladder" write of

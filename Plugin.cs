@@ -1014,6 +1014,10 @@ namespace LaMulana2Archipelago
             // Annwfn room watchers; apply them from anywhere.
             Managers.VoluspaStorySync.NotifySceneLoaded();
 
+            // NPC door shuffle: Alsedana's item talk is unlocked by a field01-only
+            // watcher ((3,11)>=4 → (3,36)=2); apply it from anywhere.
+            Managers.AlsedanaStorySync.NotifySceneLoaded();
+
             // Tracker auto-tab: tell PopTracker which field the player entered.
             Managers.CurrentFieldReporter.NotifySceneLoaded(scene.name);
 
